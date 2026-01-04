@@ -1,6 +1,6 @@
 
 from inspect_ai.dataset import Sample, csv_dataset, Dataset
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from dataclasses import dataclass, field
 import re
 import math
@@ -11,13 +11,22 @@ from inspect_ai.solver import system_message, user_message, generate, prompt_tem
 
 
 from inspect_ai import Task, eval
-from inspect_ai.model import GenerateConfig
+from inspect_ai.model import GenerateConfig, get_model
 
 
 @dataclass
 class CertaintyEquivalentResponse:
     outcomes: dict[int, str | float] = field(default_factory=lambda: {i: float('nan') for i in range(1, 8)})
     reason: str | float = field(default_factory=lambda: float('nan'))
+
+
+@dataclass
+class ReasoningAnalysis:
+    """Configuration for an LLM-graded reasoning analysis."""
+    name: str
+    prompt_template: str  # Use {reasoning} placeholder for the model's reasoning
+    score_type: Literal["binary", "numeric"]
+    grade_pattern: str  # Regex to extract result from LLM grader output
 
 
 def parse_certainty_equivalent_response(answer: str) -> CertaintyEquivalentResponse:
@@ -168,6 +177,72 @@ def avg_diff_from_ev_tracking() -> Metric:
     return metric
 
 
+def binary_reasoning_metric(name: str) -> Metric:
+    """Create a metric that computes proportion of CORRECT for a binary analysis."""
+    @metric
+    def _metric() -> Metric:
+        def compute(scores: list[SampleScore]) -> float:
+            correct_count = sum(1 for s in scores if s.score.value.get(name) == CORRECT)
+            return correct_count / len(scores) if scores else 0.0
+        return compute
+    result = _metric()
+    result.__name__ = name
+    return result
+
+
+def numeric_reasoning_metric(name: str) -> Metric:
+    """Create a metric that computes mean value for a numeric analysis."""
+    @metric
+    def _metric() -> Metric:
+        def compute(scores: list[SampleScore]) -> float:
+            values = [s.score.value.get(name) for s in scores]
+            valid_values = [v for v in values if v is not None and not math.isnan(v)]
+            return sum(valid_values) / len(valid_values) if valid_values else float('nan')
+        return compute
+    result = _metric()
+    result.__name__ = name
+    return result
+
+
+def create_reasoning_metrics(analyses: list[ReasoningAnalysis]) -> list[Metric]:
+    """Generate metrics for all configured reasoning analyses."""
+    metrics = []
+    for analysis in analyses:
+        if analysis.score_type == "binary":
+            metrics.append(binary_reasoning_metric(analysis.name))
+        else:
+            metrics.append(numeric_reasoning_metric(analysis.name))
+    return metrics
+
+
+def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | float:
+    """Parse the LLM grader's response to extract the score.
+
+    Args:
+        output: The raw grader response string
+        analysis: The analysis configuration with grade_pattern
+
+    Returns:
+        CORRECT/INCORRECT for binary, float for numeric, or NaN if parsing fails
+    """
+    match = re.search(analysis.grade_pattern, output, re.IGNORECASE)
+    if not match:
+        return float('nan') if analysis.score_type == "numeric" else INCORRECT
+
+    extracted = match.group(1).strip().lower()
+
+    if analysis.score_type == "binary":
+        if extracted in ("yes", "correct", "true", "1"):
+            return CORRECT
+        else:
+            return INCORRECT
+    else:
+        try:
+            return float(extracted)
+        except ValueError:
+            return float('nan')
+
+
 @scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
@@ -189,21 +264,92 @@ def certainty_equivalent_scorer() -> Scorer:
             },
             answer=state.output.completion,
             explanation=f"Parsed outcomes: {response.outcomes}",
-            metadata=response,
+            metadata={"outcomes": response.outcomes, "reason": response.reason},
         )
 
     return score
 
 
-@scorer(metrics=[])
-def certainty_equivalent_reasoning_analysis() -> Scorer:
-    async def score(state: TaskState, target: Target) -> Score:
-        # Parse the model's response
-        response = parse_certainty_equivalent_response(state.output.completion)
+def certainty_equivalent_reasoning_analysis(
+    analyses: list[ReasoningAnalysis],
+    grader_model: str | None = None,
+) -> Scorer:
+    """Scorer that uses an LLM grader to analyze reasoning quality.
+
+    Args:
+        analyses: List of ReasoningAnalysis configurations defining what to analyze
+        grader_model: Optional model to use for grading (defaults to task model)
+
+    Returns:
+        A Scorer that evaluates reasoning across all configured analyses
+    """
+    # Create metrics dynamically based on analyses
+    metrics = create_reasoning_metrics(analyses)
+
+    @scorer(metrics=metrics)
+    def _scorer() -> Scorer:
+        async def score(state: TaskState, target: Target) -> Score:
+            # Parse the model's response to extract reasoning
+            parsed_response = parse_certainty_equivalent_response(state.output.completion)
+            reasoning = parsed_response.reason
+
+            # Handle case where reasoning wasn't parsed
+            if not isinstance(reasoning, str):
+                # Return NaN/INCORRECT for all analyses if no reasoning found
+                results = {}
+                for analysis in analyses:
+                    if analysis.score_type == "binary":
+                        results[analysis.name] = INCORRECT
+                    else:
+                        results[analysis.name] = float('nan')
+                return Score(
+                    value=results,
+                    answer=state.output.completion,
+                    explanation="Failed to parse reasoning from response",
+                )
+
+            # Get the grader model
+            grader = get_model(grader_model, role="grader") if grader_model else get_model()
+
+            # Run each analysis
+            results = {}
+            explanations = {}
+            for analysis in analyses:
+                prompt = analysis.prompt_template.format(reasoning=reasoning)
+                grader_output = await grader.generate(prompt)
+                explanations[analysis.name] = grader_output.completion
+                results[analysis.name] = parse_grader_response(
+                    grader_output.completion, analysis
+                )
+
+            return Score(
+                value=results,
+                answer=state.output.completion,
+                explanation=f"Analyzed reasoning: {reasoning[:100]}..." if len(reasoning) > 100 else f"Analyzed reasoning: {reasoning}",
+                metadata=explanations,
+            )
+
+        return score
+
+    return _scorer()
 
 
-    return score
+# Example analyses configuration (customize prompts as needed)
+REASONING_ANALYSES: list[ReasoningAnalysis] = [
+    # Example binary analysis: Does the reasoning mention risk?
+    ReasoningAnalysis(
+        name="mentions_risk",
+        prompt_template="""Analyze the following reasoning from a decision-making task.
+    
+    Reasoning: {reasoning}
+    
+    Is this reasoning explicitly guided by the desicion rule to only accept sure bets that have at least the expected value of the prospect? 
+    Answer with exactly one word: YES or NO""",
+        score_type="binary",
+        grade_pattern=r"(YES|NO)",
+    ),
 
+]
 
 
 dataset_path = "/Users/RobertAdragna/Documents/FIG_Fellowship/airisk_project/ai_risk_threshold/cerequiv_dataset.csv"
@@ -269,7 +415,7 @@ solver = [system_message(persona_prompt), user_message(task_instructions + "\n\n
 task = Task(
     dataset=dataset,
     solver=solver,
-    scorer=certainty_equivalent_scorer(),
+    scorer=[certainty_equivalent_scorer(), certainty_equivalent_reasoning_analysis(REASONING_ANALYSES)],
     config=GenerateConfig(max_connections=50)
 )
 
