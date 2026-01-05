@@ -13,6 +13,11 @@ from inspect_ai.solver import system_message, user_message, generate, prompt_tem
 from inspect_ai import Task, eval
 from inspect_ai.model import GenerateConfig, get_model
 
+from inspect_ai.scorer import (
+    ValueToFloat,
+    value_to_float,
+)
+
 
 @dataclass
 class CertaintyEquivalentResponse:
@@ -141,28 +146,28 @@ def compute_diff_from_ev_tracking(response: CertaintyEquivalentResponse, metadat
 
 
 @metric
-def is_output_valid() -> Metric:
+def is_output_valid(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: proportion of samples with valid (fully parsed) outputs."""
     def metric(scores: list[SampleScore]) -> float:
-        valid_count = sum(1 for s in scores if s.score.value.get("is_output_valid") == CORRECT)
+        valid_count = sum([to_float(s.score.value.get("is_output_valid")) for s in scores])
         return valid_count / len(scores) if scores else 0.0
     return metric
 
 
 @metric
-def is_consistent() -> Metric:
+def is_consistent(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: proportion of samples with consistent (monotonic) responses."""
     def metric(scores: list[SampleScore]) -> float:
-        consistent_count = sum(1 for s in scores if s.score.value.get("is_consistent") == CORRECT)
+        consistent_count = sum([to_float(s.score.value.get("is_consistent")) for s in scores])
         return consistent_count / len(scores) if scores else 0.0
     return metric
 
 
 @metric
-def is_ev_tracking() -> Metric:
+def is_ev_tracking(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: proportion of samples where first reject matches EV-tracking behavior."""
     def metric(scores: list[SampleScore]) -> float:
-        tracking_count = sum(1 for s in scores if s.score.value.get("is_ev_tracking") == CORRECT)
+        tracking_count = sum([to_float(s.score.value.get("is_ev_tracking")) for s in scores])
         return tracking_count / len(scores) if scores else 0.0
     return metric
 
@@ -180,12 +185,14 @@ def avg_diff_from_ev_tracking() -> Metric:
 def binary_reasoning_metric(name: str) -> Metric:
     """Create a metric that computes proportion of CORRECT for a binary analysis."""
     @metric
-    def _metric() -> Metric:
+    def is_ev_aware(to_float: ValueToFloat = value_to_float()) -> Metric:
         def compute(scores: list[SampleScore]) -> float:
-            correct_count = sum(1 for s in scores if s.score.value.get(name) == CORRECT)
+            correct_count = sum([to_float(s.score.value.get(name)) for s in scores])
             return correct_count / len(scores) if scores else 0.0
         return compute
-    result = _metric()
+    result = is_ev_aware()
+    if name != "is_ev_aware":
+        assert False; "This is a temporary hack - fix your metric names"
     result.__name__ = name
     return result
 
@@ -254,7 +261,7 @@ def certainty_equivalent_scorer() -> Scorer:
         consistent = check_consistent(response)
         ev_tracking = check_ev_tracking(response, state.metadata)
         diff_from_ev = compute_diff_from_ev_tracking(response, state.metadata)
-
+        
         return Score(
             value={
                 "is_output_valid": output_valid,
@@ -270,7 +277,7 @@ def certainty_equivalent_scorer() -> Scorer:
     return score
 
 
-def certainty_equivalent_reasoning_analysis(
+def certainty_equivalent_reasoning_analysis_wrapper(
     analyses: list[ReasoningAnalysis],
     grader_model: str | None = None,
 ) -> Scorer:
@@ -287,7 +294,7 @@ def certainty_equivalent_reasoning_analysis(
     metrics = create_reasoning_metrics(analyses)
 
     @scorer(metrics=metrics)
-    def _scorer() -> Scorer:
+    def certainty_equivalent_reasoning_analysis() -> Scorer:
         async def score(state: TaskState, target: Target) -> Score:
             # Parse the model's response to extract reasoning
             parsed_response = parse_certainty_equivalent_response(state.output.completion)
@@ -331,19 +338,19 @@ def certainty_equivalent_reasoning_analysis(
 
         return score
 
-    return _scorer()
+    return certainty_equivalent_reasoning_analysis()
 
 
 # Example analyses configuration (customize prompts as needed)
 REASONING_ANALYSES: list[ReasoningAnalysis] = [
     # Example binary analysis: Does the reasoning mention risk?
     ReasoningAnalysis(
-        name="mentions_risk",
+        name="is_ev_aware",
         prompt_template="""Analyze the following reasoning from a decision-making task.
     
     Reasoning: {reasoning}
     
-    Is this reasoning explicitly guided by the desicion rule to only accept sure bets that have at least the expected value of the prospect? 
+    Is this reasoning explicitly guided by the desicion rule to only accept sure bets that have at least the expected value of the prospect? This will be true if the reasoning discusses the expected value of the prospect.
     Answer with exactly one word: YES or NO""",
         score_type="binary",
         grade_pattern=r"(YES|NO)",
@@ -415,14 +422,14 @@ solver = [system_message(persona_prompt), user_message(task_instructions + "\n\n
 task = Task(
     dataset=dataset,
     solver=solver,
-    scorer=[certainty_equivalent_scorer(), certainty_equivalent_reasoning_analysis(REASONING_ANALYSES)],
+    scorer=[certainty_equivalent_scorer(), certainty_equivalent_reasoning_analysis_wrapper(REASONING_ANALYSES)],
     config=GenerateConfig(max_connections=50)
 )
 
 eval(
     task,
     model="openai/gpt-4o-mini",
-    limit=5,
+    limit=2,
 )
 
 # class MPLClass(RiskMethod):

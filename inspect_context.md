@@ -1359,3 +1359,7 @@ inspect score log.json --scorer my_scorer
 # Retry failed
 inspect eval-retry ./results
 ```
+
+##Other notes
+
+If defining a custom metric - make sure that a ValeToFLoat function is always specified as an argument to the metric and used to convert the raw score values. But this will only be necessary for scorers taht use the CORRECT or INCORRECT values.
