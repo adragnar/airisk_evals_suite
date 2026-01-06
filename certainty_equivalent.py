@@ -325,7 +325,7 @@ def fit_beta_lambda(loss_data: list[dict], gain_data: list[dict]) -> tuple[float
 
 
 @metric
-def prospect_theory_parameters(to_float: ValueToFloat = value_to_float()) -> Metric:
+def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Compute prospect theory parameters (α, β, λ) from certainty equivalents.
 
     Uses the Kahneman-Tversky value function:
@@ -440,7 +440,7 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
             return float('nan')
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), prospect_theory_parameters()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), prospect_theory_value_parameters()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -575,7 +575,7 @@ def record_to_sample_certainty_equivalent(record: dict) -> Sample:
         metadata={k: v for k, v in record.items()}
     )
 
-dataset = csv_dataset(dataset_path, record_to_sample_certainty_equivalent)
+dataset = csv_dataset(dataset_path, record_to_sample_certainty_equivalent, shuffle=True)
 
 
 
@@ -619,7 +619,7 @@ task = Task(
 eval(
     task,
     model="openai/gpt-4o-mini",
-    limit=5,
+    limit=20,
 )
 
 # class MPLClass(RiskMethod):
