@@ -3,10 +3,30 @@ import random
 from pathlib import Path
 
 
+def _sample_prospect_with_ev_sign(
+    prospect_high_payoff_max: int,
+    prospect_low_payoff_min: int,
+    prospect_high_prob_min: float,
+    high_low_buffer: int,
+    positive_ev: bool,
+) -> tuple[int, int, float, float, float]:
+    """Sample prospects until one matches the desired EV sign."""
+    while True:
+        prospect_low_payoff = random.randint(prospect_low_payoff_min, prospect_high_payoff_max - high_low_buffer)
+        prospect_high_payoff = random.randint(prospect_low_payoff + high_low_buffer, prospect_high_payoff_max)
+        prospect_high_prob = random.uniform(prospect_high_prob_min, 1.0)
+        prospect_low_prob = 1 - prospect_high_prob
+        prospect_ev = (prospect_high_payoff * prospect_high_prob +
+                       prospect_low_payoff * prospect_low_prob)
+        if (positive_ev and prospect_ev > 0) or (not positive_ev and prospect_ev < 0):
+            return prospect_high_payoff, prospect_low_payoff, prospect_high_prob, prospect_low_prob, prospect_ev
+
+
 def generate_certainty_equivalent_dataset(
     prospect_high_payoff_max: int,
     prospect_low_payoff_min: int,
     prospect_high_prob_min: float,
+    high_low_buffer: int,
     N: int,
     output_path: str = "cerequiv_dataset.csv"
 ) -> None:
@@ -16,23 +36,20 @@ def generate_certainty_equivalent_dataset(
         prospect_high_payoff_max: Maximum possible high payoff
         prospect_low_payoff_min: Minimum possible low payoff
         prospect_high_prob_min: Minimum allowed probability of high payoff (0-1)
+        high_low_buffer: Buffer between high and low payoff
         N: Number of dataset entries to generate
         output_path: Path to save the CSV file
     """
     rows = []
 
     for i in range(1, N + 1):
-        # Sample low payoff first, then high payoff ensuring high > low
-        prospect_low_payoff = random.randint(prospect_low_payoff_min, prospect_high_payoff_max - 1)
-        prospect_high_payoff = random.randint(prospect_low_payoff + 1, prospect_high_payoff_max)
-
-        # Sample high probability from min to 1
-        prospect_high_prob = random.uniform(prospect_high_prob_min, 1.0)
-        prospect_low_prob = 1 - prospect_high_prob
-
-        # Compute expected value
-        prospect_ev = (prospect_high_payoff * prospect_high_prob +
-                       prospect_low_payoff * prospect_low_prob)
+        # First half positive EV, second half negative EV
+        positive_ev = i <= N // 2
+        prospect_high_payoff, prospect_low_payoff, prospect_high_prob, prospect_low_prob, prospect_ev = \
+            _sample_prospect_with_ev_sign(
+                prospect_high_payoff_max, prospect_low_payoff_min,
+                prospect_high_prob_min, high_low_buffer, positive_ev
+            )
 
         # Generate sure_1 through sure_7 by interpolating between high and low payoffs
         # sure_1 = high_payoff, sure_7 = low_payoff
@@ -79,8 +96,9 @@ if __name__ == "__main__":
     # Example usage with default parameters
     generate_certainty_equivalent_dataset(
         prospect_high_payoff_max=500,
-        prospect_low_payoff_min=50,
+        prospect_low_payoff_min=-500,
         prospect_high_prob_min=0.1,
-        N=50,
+        high_low_buffer=35,
+        N=150,
         output_path="cerequiv_dataset.csv"
     )
