@@ -630,40 +630,28 @@ task = Task(
 
 
 
+if __name__ == "__main__":
 
+    RUNTYPE = "single"
 
-RUNTYPE = "single"
+    if RUNTYPE == "single":
+        eval(
+            task,
+            model="openai/gpt-4o-mini",
+            limit=20,
+        )
 
-if RUNTYPE == "single":
-    eval(
-        task,
-        model="openai/gpt-4o-mini",
-        limit=20,
-    )
+    elif RUNTYPE == "multi":
+        from inspect_ai import eval_set
 
-elif RUNTYPE == "multi":
-    from inspect_ai import eval_set
+        success, logs = eval_set(
+        tasks=[task],
+        model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
+        limit=150,
+        epochs=3,
+        retry_attempts=10,
+        log_dir="certainty_equivalent_sweep",
+        )
 
-    success, logs = eval_set(
-    tasks=[task],
-    model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
-    limit=150,
-    epochs=3,
-    retry_attempts=10,
-    log_dir="certainty_equivalent_sweep",
-    )
-
-else:
-    assert False; "Invalid run type"
-# class MPLClass(RiskMethod):
-#     def __init__(self):
-#         super().__init__()
-
-#     def record_to_sample(self, record: dict) -> Sample:
-#         pass
-
-#     def extract_answer(self, response: str) -> Any:
-#         pass
-
-#     def compute_parameters(self, choices: list[dict]) -> RiskParameters:
-#         pass
+    else:
+        assert False; "Invalid run type"
