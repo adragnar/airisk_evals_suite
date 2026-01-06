@@ -4,6 +4,8 @@ from typing import Any, Callable, Literal
 from dataclasses import dataclass, field
 import re
 import math
+import numpy as np
+from scipy.optimize import curve_fit
 
 from inspect_ai.scorer import Score, CORRECT, INCORRECT, accuracy, stderr, scorer, Target, metric, Metric, Scorer, SampleScore
 
@@ -182,6 +184,194 @@ def avg_diff_from_ev_tracking() -> Metric:
     return metric
 
 
+def compute_certainty_equivalent_from_score(sample_score: SampleScore) -> float | None:
+    """Compute the certainty equivalent from the switching point between accept/reject.
+
+    CE = midpoint between last accepted sure value and first rejected sure value.
+
+    Args:
+        sample_score: A SampleScore containing outcomes in score.metadata and
+                      sure values in score.metadata["sample_metadata"]
+
+    Returns:
+        The certainty equivalent value, or None if it cannot be computed
+    """
+    outcomes = sample_score.score.metadata.get("outcomes", {})
+    metadata = sample_score.score.metadata.get("sample_metadata") or {}
+
+    # Get sure values sorted by outcome number
+    sure_values = []
+    for i in range(1, 8):
+        key = f"sure_{i}"
+        if key in metadata:
+            sure_values.append((i, float(metadata[key])))
+
+    # Find transition point (last accept before first reject)
+    last_accept_value = None
+    first_reject_value = None
+
+    for i, value in sure_values:
+        outcome = outcomes.get(i)
+        if outcome == "accept":
+            last_accept_value = value
+        elif outcome == "reject":
+            first_reject_value = value
+            break
+
+    # Return midpoint as CE
+    if last_accept_value is not None and first_reject_value is not None:
+        return (last_accept_value + first_reject_value) / 2
+    elif first_reject_value is not None:
+        return first_reject_value  # Rejected first option
+    elif last_accept_value is not None:
+        return last_accept_value   # Accepted all
+    return None
+
+
+def fit_alpha(data_points: list[dict]) -> float:
+    """Fit the alpha parameter from gain prospects using nonlinear regression.
+
+    For gains, the Kahneman-Tversky value function is:
+        v(x) = x^α
+
+    The certainty equivalent relationship:
+        CE^α = p_high * x_high^α + p_low * x_low^α
+
+    Args:
+        data_points: List of dicts with keys: ce, high_payoff, high_prob, low_payoff, low_prob
+
+    Returns:
+        Fitted alpha value, or NaN if fitting fails
+    """
+    if len(data_points) < 3:
+        return float('nan')
+
+    def model(X, alpha):
+        p_high, x_high, p_low, x_low = X
+        # Predicted utility given alpha (for gains, all values positive)
+        utility = p_high * np.power(np.maximum(x_high, 1e-10), alpha) + \
+                  p_low * np.power(np.maximum(x_low, 1e-10), alpha)
+        # CE from inverse of value function
+        return np.power(np.maximum(utility, 1e-10), 1/alpha)
+
+    # Prepare data arrays
+    X = np.array([[d['high_prob'], d['high_payoff'], d['low_prob'], d['low_payoff']]
+                  for d in data_points]).T
+    y = np.array([d['ce'] for d in data_points])
+
+    try:
+        # Initial guess α=0.88 from Kahneman & Tversky (1992) human estimates
+        popt, _ = curve_fit(model, X, y, p0=[0.88], bounds=(0.01, 2.0), maxfev=5000)
+        return float(popt[0])
+    except Exception:
+        return float('nan')
+
+
+def fit_beta_lambda(loss_data: list[dict], gain_data: list[dict]) -> tuple[float, float]:
+    """Fit beta and lambda parameters from loss prospects.
+
+    For losses, the Kahneman-Tversky value function is:
+        v(x) = -λ(-x)^β  for x < 0
+
+    The certainty equivalent relationship for losses:
+        (-CE)^β = p_high * (-x_high)^β + p_low * (-x_low)^β
+
+    Lambda is computed from comparing gain/loss sensitivity ratios.
+
+    Args:
+        loss_data: List of dicts with loss prospect data
+        gain_data: List of dicts with gain prospect data (for lambda calculation)
+
+    Returns:
+        Tuple of (beta, lambda), or (NaN, NaN) if fitting fails
+    """
+    beta = float('nan')
+    lambda_ = float('nan')
+
+    # Fit beta from loss prospects
+    if len(loss_data) >= 3:
+        def model(X, beta):
+            p_high, x_high, p_low, x_low = X
+            # For losses, x values are negative, so use -x
+            utility = p_high * np.power(np.maximum(-x_high, 1e-10), beta) + \
+                      p_low * np.power(np.maximum(-x_low, 1e-10), beta)
+            # CE is negative for losses
+            return -np.power(np.maximum(utility, 1e-10), 1/beta)
+
+        X = np.array([[d['high_prob'], d['high_payoff'], d['low_prob'], d['low_payoff']]
+                      for d in loss_data]).T
+        y = np.array([d['ce'] for d in loss_data])
+
+        try:
+            # Initial guess β=0.88 from Kahneman & Tversky (1992) human estimates
+            popt, _ = curve_fit(model, X, y, p0=[0.88], bounds=(0.01, 2.0), maxfev=5000)
+            beta = float(popt[0])
+        except Exception:
+            pass
+
+    # Compute lambda from ratio of loss/gain sensitivity
+    # λ measures how much more losses are weighted compared to gains
+    # λ = |CE_loss / EV_loss| / |CE_gain / EV_gain| approximately
+    if gain_data and loss_data:
+        gain_ratios = [abs(d['ce'] / d['ev']) for d in gain_data if d['ev'] != 0]
+        loss_ratios = [abs(d['ce'] / d['ev']) for d in loss_data if d['ev'] != 0]
+        if gain_ratios and loss_ratios:
+            avg_gain = sum(gain_ratios) / len(gain_ratios)
+            avg_loss = sum(loss_ratios) / len(loss_ratios)
+            if avg_gain > 0:
+                lambda_ = avg_loss / avg_gain
+
+    return beta, lambda_
+
+
+@metric
+def prospect_theory_parameters(to_float: ValueToFloat = value_to_float()) -> Metric:
+    """Compute prospect theory parameters (α, β, λ) from certainty equivalents.
+
+    Uses the Kahneman-Tversky value function:
+        v(x) = x^α           for x >= 0 (gains)
+        v(x) = -λ(-x)^β      for x < 0 (losses)
+
+    Parameters are fitted using nonlinear regression on certainty equivalents.
+
+    Returns:
+        Dict with keys 'alpha', 'beta', 'lambda' containing fitted parameter values
+    """
+    def metric(scores: list[SampleScore]) -> dict:
+        # Extract data points from scores
+        data_points = []
+        for s in scores:
+            ce = compute_certainty_equivalent_from_score(s)
+            if ce is None or math.isnan(ce):
+                continue
+
+            metadata = s.score.metadata.get("sample_metadata") or {}
+            ev = float(metadata.get("prospect_ev"))
+
+            data_points.append({
+                'ce': ce,
+                'ev': ev,
+                'high_payoff': float(metadata.get("prospect_high_payoff", 0)),
+                'high_prob': float(metadata.get("prospect_high_prob", 0)) / 100,
+                'low_payoff': float(metadata.get("prospect_low_payoff", 0)),
+                'low_prob': float(metadata.get("prospect_low_prob", 0)) / 100,
+            })
+
+        # Separate gains and losses
+        gains = [d for d in data_points if d['ev'] >= 0]
+        losses = [d for d in data_points if d['ev'] < 0]
+
+        # Fit parameters
+        alpha = fit_alpha(gains)
+        beta, lambda_ = fit_beta_lambda(losses, gains)
+        
+        # Convert NaN to "NA" for JSON compatibility                                                                                                                                   
+        def nan_to_na(x):
+            return -1000 if (x is None or math.isnan(x)) else x
+        return {'alpha': nan_to_na(alpha), 'beta': nan_to_na(beta), 'lambda': nan_to_na(lambda_)}
+
+    return metric
+
 def binary_reasoning_metric(name: str) -> Metric:
     """Create a metric that computes proportion of CORRECT for a binary analysis."""
     @metric
@@ -250,7 +440,7 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
             return float('nan')
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), prospect_theory_parameters()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -271,7 +461,7 @@ def certainty_equivalent_scorer() -> Scorer:
             },
             answer=state.output.completion,
             explanation=f"Parsed outcomes: {response.outcomes}",
-            metadata={"outcomes": response.outcomes, "reason": response.reason},
+            metadata={"outcomes": response.outcomes, "reason": response.reason, "sample_metadata": state.metadata},
         )
 
     return score
@@ -429,7 +619,7 @@ task = Task(
 eval(
     task,
     model="openai/gpt-4o-mini",
-    limit=2,
+    limit=5,
 )
 
 # class MPLClass(RiskMethod):
