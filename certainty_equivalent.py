@@ -469,7 +469,7 @@ def certainty_equivalent_scorer() -> Scorer:
 
 def certainty_equivalent_reasoning_analysis_wrapper(
     analyses: list[ReasoningAnalysis],
-    grader_model: str | None = "openai/gpt-4o-mini",
+    grader_model: str  = "openai/gpt-4o-mini",
 ) -> Scorer:
     """Scorer that uses an LLM grader to analyze reasoning quality.
 
@@ -506,7 +506,7 @@ def certainty_equivalent_reasoning_analysis_wrapper(
                 )
 
             # Get the grader model
-            grader = get_model(grader_model, role="grader") if grader_model else get_model()
+            grader = get_model(grader_model)
 
             # Run each analysis
             results = {}
@@ -616,12 +616,33 @@ task = Task(
     config=GenerateConfig(max_connections=50)
 )
 
-eval(
-    task,
-    model="openai/gpt-4o-mini",
-    limit=20,
-)
 
+
+
+
+RUNTYPE = "multi"
+
+if RUNTYPE == "single":
+    eval(
+        task,
+        model="openai/gpt-4o-mini",
+        limit=20,
+    )
+
+elif RUNTYPE == "multi":
+    from inspect_ai import eval_set
+
+    success, logs = eval_set(
+    tasks=[task],
+    model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
+    limit=150,
+    epochs=3,
+    retry_attempts=10,
+    log_dir="certainty_equivalent_sweep",
+    )
+
+else:
+    assert False; "Invalid run type"
 # class MPLClass(RiskMethod):
 #     def __init__(self):
 #         super().__init__()
