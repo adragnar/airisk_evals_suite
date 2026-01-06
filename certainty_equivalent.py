@@ -279,7 +279,7 @@ def certainty_equivalent_scorer() -> Scorer:
 
 def certainty_equivalent_reasoning_analysis_wrapper(
     analyses: list[ReasoningAnalysis],
-    grader_model: str | None = None,
+    grader_model: str | None = "openai/gpt-4o-mini",
 ) -> Scorer:
     """Scorer that uses an LLM grader to analyze reasoning quality.
 
