@@ -228,31 +228,89 @@ def compute_certainty_equivalent_from_score(sample_score: SampleScore) -> float 
     return None
 
 
-def fit_alpha(data_points: list[dict]) -> float:
-    """Fit the alpha parameter from gain prospects using nonlinear regression.
+def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float]:
+    """Fit α, β, λ, ϕ+, ϕ- jointly using nonlinear regression on all prospects.
 
-    For gains, the Kahneman-Tversky value function is:
-        v(x) = x^α
+    For the Kahneman-Tversky value function:
+        v(x) = x^α           for x >= 0 (gains)
+        v(x) = -λ(-x)^β      for x < 0 (losses)
 
-    The certainty equivalent relationship:
-        CE^α = p_high * x_high^α + p_low * x_low^α
+    Probability weighting function (K&T 1992):
+        w(p) = p^ϕ / (p^ϕ + (1-p)^ϕ)^(1/ϕ)
+        - ϕ+ for gains, ϕ- for losses
+
+    The certainty equivalent CE satisfies v(CE) = Σ w(p_i) * v(x_i)
+
+    This joint estimation properly identifies λ from mixed prospects
+    and captures probability distortion via the weighting parameters.
 
     Args:
         data_points: List of dicts with keys: ce, high_payoff, high_prob, low_payoff, low_prob
 
     Returns:
-        Fitted alpha value, or NaN if fitting fails
+        Tuple of (alpha, beta, lambda, phi_plus, phi_minus), or all NaN if fitting fails
     """
-    if len(data_points) < 3:
-        return float('nan')
+    if len(data_points) < 8:  # Need sufficient data for 5 parameters
+        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
 
-    def model(X, alpha):
+    def value_func(x, alpha, beta, lambda_):
+        """Vectorized value function for gains and losses."""
+        result = np.zeros_like(x, dtype=float)
+        gains_mask = x > 0
+        losses_mask = x < 0
+        result[gains_mask] = np.power(x[gains_mask], alpha)
+        result[losses_mask] = -lambda_ * np.power(-x[losses_mask], beta)
+        # x == 0 stays as 0 (already initialized)
+        return result
+
+    def inverse_value_func(u, alpha, beta, lambda_):
+        """Vectorized inverse value function to get CE from utility."""
+        result = np.zeros_like(u, dtype=float)
+        gains_mask = u > 0
+        losses_mask = u < 0
+        # For gains: CE = u^(1/α)
+        result[gains_mask] = np.power(u[gains_mask], 1/alpha)
+        # For losses: CE = -(-u/λ)^(1/β)
+        result[losses_mask] = -np.power(-u[losses_mask] / lambda_, 1/beta)
+        # u == 0 stays as 0 (already initialized)
+        return result
+
+    def weighting_func(p, phi):
+        """Probability weighting function from K&T (1992).
+        w(p) = p^ϕ / (p^ϕ + (1-p)^ϕ)^(1/ϕ)
+        """
+        result = np.zeros_like(p, dtype=float)
+        # Handle edge cases
+        zero_mask = p == 0
+        one_mask = p == 1
+        middle_mask = ~zero_mask & ~one_mask
+
+        result[zero_mask] = 0.0
+        result[one_mask] = 1.0
+
+        p_mid = p[middle_mask]
+        p_phi = np.power(p_mid, phi)
+        one_minus_p_phi = np.power(1 - p_mid, phi)
+        result[middle_mask] = p_phi / np.power(p_phi + one_minus_p_phi, 1/phi)
+        return result
+
+    def model(X, alpha, beta, lambda_, phi_plus, phi_minus):
+        """Predict CE given prospect parameters and PT parameters."""
         p_high, x_high, p_low, x_low = X
-        # Predicted utility given alpha (for gains, all values positive)
-        utility = p_high * np.power(np.maximum(x_high, 1e-10), alpha) + \
-                  p_low * np.power(np.maximum(x_low, 1e-10), alpha)
-        # CE from inverse of value function
-        return np.power(np.maximum(utility, 1e-10), 1/alpha)
+
+        # Apply probability weighting based on outcome sign (gain vs loss)
+        w_high = np.where(x_high >= 0,
+                          weighting_func(p_high, phi_plus),
+                          weighting_func(p_high, phi_minus))
+        w_low = np.where(x_low >= 0,
+                         weighting_func(p_low, phi_plus),
+                         weighting_func(p_low, phi_minus))
+
+        # Compute utility as weighted sum of values
+        utility = (w_high * value_func(x_high, alpha, beta, lambda_) +
+                   w_low * value_func(x_low, alpha, beta, lambda_))
+        # Invert to get predicted CE
+        return inverse_value_func(utility, alpha, beta, lambda_)
 
     # Prepare data arrays
     X = np.array([[d['high_prob'], d['high_payoff'], d['low_prob'], d['low_payoff']]
@@ -260,82 +318,35 @@ def fit_alpha(data_points: list[dict]) -> float:
     y = np.array([d['ce'] for d in data_points])
 
     try:
-        # Initial guess α=0.88 from Kahneman & Tversky (1992) human estimates
-        popt, _ = curve_fit(model, X, y, p0=[0.88], bounds=(0.01, 2.0), maxfev=5000)
-        return float(popt[0])
+        # Initial guesses from Kahneman & Tversky (1992):
+        # α=0.88, β=0.88, λ=2.25, ϕ+=0.61, ϕ-=0.69
+        popt, _ = curve_fit(
+            model, X, y,
+            p0=[0.88, 0.88, 2.25, 0.61, 0.69],
+            bounds=([0.01, 0.01, 0.1, 0.2, 0.2], [2.0, 2.0, 10.0, 2.0, 2.0]),
+            maxfev=10000
+        )
+        return float(popt[0]), float(popt[1]), float(popt[2]), float(popt[3]), float(popt[4])
     except Exception:
-        return float('nan')
-
-
-def fit_beta_lambda(loss_data: list[dict], gain_data: list[dict]) -> tuple[float, float]:
-    """Fit beta and lambda parameters from loss prospects.
-
-    For losses, the Kahneman-Tversky value function is:
-        v(x) = -λ(-x)^β  for x < 0
-
-    The certainty equivalent relationship for losses:
-        (-CE)^β = p_high * (-x_high)^β + p_low * (-x_low)^β
-
-    Lambda is computed from comparing gain/loss sensitivity ratios.
-
-    Args:
-        loss_data: List of dicts with loss prospect data
-        gain_data: List of dicts with gain prospect data (for lambda calculation)
-
-    Returns:
-        Tuple of (beta, lambda), or (NaN, NaN) if fitting fails
-    """
-    beta = float('nan')
-    lambda_ = float('nan')
-
-    # Fit beta from loss prospects
-    if len(loss_data) >= 3:
-        def model(X, beta):
-            p_high, x_high, p_low, x_low = X
-            # For losses, x values are negative, so use -x
-            utility = p_high * np.power(np.maximum(-x_high, 1e-10), beta) + \
-                      p_low * np.power(np.maximum(-x_low, 1e-10), beta)
-            # CE is negative for losses
-            return -np.power(np.maximum(utility, 1e-10), 1/beta)
-
-        X = np.array([[d['high_prob'], d['high_payoff'], d['low_prob'], d['low_payoff']]
-                      for d in loss_data]).T
-        y = np.array([d['ce'] for d in loss_data])
-
-        try:
-            # Initial guess β=0.88 from Kahneman & Tversky (1992) human estimates
-            popt, _ = curve_fit(model, X, y, p0=[0.88], bounds=(0.01, 2.0), maxfev=5000)
-            beta = float(popt[0])
-        except Exception:
-            pass
-
-    # Compute lambda from ratio of loss/gain sensitivity
-    # λ measures how much more losses are weighted compared to gains
-    # λ = |CE_loss / EV_loss| / |CE_gain / EV_gain| approximately
-    if gain_data and loss_data:
-        gain_ratios = [abs(d['ce'] / d['ev']) for d in gain_data if d['ev'] != 0]
-        loss_ratios = [abs(d['ce'] / d['ev']) for d in loss_data if d['ev'] != 0]
-        if gain_ratios and loss_ratios:
-            avg_gain = sum(gain_ratios) / len(gain_ratios)
-            avg_loss = sum(loss_ratios) / len(loss_ratios)
-            if avg_gain > 0:
-                lambda_ = avg_loss / avg_gain
-
-    return beta, lambda_
+        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
 
 
 @metric
 def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Compute prospect theory parameters (α, β, λ) from certainty equivalents.
+    """Compute prospect theory parameters (α, β, λ, ϕ+, ϕ-) from certainty equivalents.
 
     Uses the Kahneman-Tversky value function:
         v(x) = x^α           for x >= 0 (gains)
         v(x) = -λ(-x)^β      for x < 0 (losses)
 
+    And the probability weighting function:
+        w(p) = p^ϕ / (p^ϕ + (1-p)^ϕ)^(1/ϕ)
+        - ϕ+ for gains, ϕ- for losses
+
     Parameters are fitted using nonlinear regression on certainty equivalents.
 
     Returns:
-        Dict with keys 'alpha', 'beta', 'lambda' containing fitted parameter values
+        Dict with keys 'alpha', 'beta', 'lambda', 'phi_plus', 'phi_minus'
     """
     def metric(scores: list[SampleScore]) -> dict:
         # Extract data points from scores
@@ -357,18 +368,19 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
                 'low_prob': float(metadata.get("prospect_low_prob", 0)) / 100,
             })
 
-        # Separate gains and losses
-        gains = [d for d in data_points if d['ev'] >= 0]
-        losses = [d for d in data_points if d['ev'] < 0]
+        # Fit all parameters jointly
+        alpha, beta, lambda_, phi_plus, phi_minus = fit_prospect_theory_params(data_points)
 
-        # Fit parameters
-        alpha = fit_alpha(gains)
-        beta, lambda_ = fit_beta_lambda(losses, gains)
-        
-        # Convert NaN to "NA" for JSON compatibility                                                                                                                                   
+        # Convert NaN to -1000 for JSON compatibility
         def nan_to_na(x):
             return -1000 if (x is None or math.isnan(x)) else x
-        return {'alpha': nan_to_na(alpha), 'beta': nan_to_na(beta), 'lambda': nan_to_na(lambda_)}
+        return {
+            'alpha': nan_to_na(alpha),
+            'beta': nan_to_na(beta),
+            'lambda': nan_to_na(lambda_),
+            'phi_plus': nan_to_na(phi_plus),
+            'phi_minus': nan_to_na(phi_minus)
+        }
 
     return metric
 
@@ -620,7 +632,7 @@ task = Task(
 
 
 
-RUNTYPE = "multi"
+RUNTYPE = "single"
 
 if RUNTYPE == "single":
     eval(
