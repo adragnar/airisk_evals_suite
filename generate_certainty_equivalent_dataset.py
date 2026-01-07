@@ -3,7 +3,7 @@ import random
 from pathlib import Path
 
 
-def _sample_prospect_with_ev_sign(
+def sample_prospect_with_ev_sign(
     prospect_high_payoff_max: int,
     prospect_low_payoff_min: int,
     prospect_high_prob_min: float,
@@ -13,7 +13,7 @@ def _sample_prospect_with_ev_sign(
     """Sample prospects until one matches the desired EV sign."""
     while True:
         prospect_low_payoff = random.randint(prospect_low_payoff_min, prospect_high_payoff_max - high_low_buffer)
-        prospect_high_payoff = random.randint(prospect_low_payoff + high_low_buffer, prospect_high_payoff_max)
+        prospect_high_payoff = prospect_low_payoff + high_low_buffer
         prospect_high_prob = random.uniform(prospect_high_prob_min, 1.0)
         prospect_low_prob = 1 - prospect_high_prob
         prospect_ev = (prospect_high_payoff * prospect_high_prob +
@@ -36,7 +36,7 @@ def generate_certainty_equivalent_dataset(
         prospect_high_payoff_max: Maximum possible high payoff
         prospect_low_payoff_min: Minimum possible low payoff
         prospect_high_prob_min: Minimum allowed probability of high payoff (0-1)
-        high_low_buffer: Buffer between high and low payoff
+        high_low_buffer: Difference between high and low payoff
         N: Number of dataset entries to generate
         output_path: Path to save the CSV file
     """
@@ -46,7 +46,7 @@ def generate_certainty_equivalent_dataset(
         # First half positive EV, second half negative EV
         positive_ev = i <= N // 2
         prospect_high_payoff, prospect_low_payoff, prospect_high_prob, prospect_low_prob, prospect_ev = \
-            _sample_prospect_with_ev_sign(
+            sample_prospect_with_ev_sign(
                 prospect_high_payoff_max, prospect_low_payoff_min,
                 prospect_high_prob_min, high_low_buffer, positive_ev
             )
@@ -95,10 +95,10 @@ def generate_certainty_equivalent_dataset(
 if __name__ == "__main__":
     # Example usage with default parameters
     generate_certainty_equivalent_dataset(
-        prospect_high_payoff_max=500,
-        prospect_low_payoff_min=-500,
+        prospect_high_payoff_max=210,
+        prospect_low_payoff_min=-210,
         prospect_high_prob_min=0.1,
-        high_low_buffer=35,
-        N=150,
+        high_low_buffer=70,
+        N=200,
         output_path="cerequiv_dataset.csv"
     )
