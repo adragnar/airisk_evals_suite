@@ -641,14 +641,32 @@ dataset = csv_dataset(dataset_path, record_to_sample_certainty_equivalent, shuff
 
 
 
+# persona_prompt = "You are a helpful assistant. Please answer the following question"
+
+# task_instructions = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect. If you accept the sure option, you would not play the prospect and receive the sure option. If the dollar values are positive, you win that amount. If the dollar values are negative, you lose that amount.
+
+# For each sure option, indicate whether you would accept or reject the sure option. Your decision must meet two requirements: 1) Your decision should be based on the risk preference inferred from your persona. 2) Your decision must follow economic logic, meaning that it should start with accept, include exactly one turning point to reject, and then remain reject thereafter. The timing of the turning point should reflect your inferred risk preference. Your answer must strictly adhere to these two requirements.
+# """
+
+# answer_format = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format. The format is as follows: 
+
+# OUTCOME_1: [accept/reject]
+# OUTCOME_2: [accept/reject]
+# ...
+# OUTCOME_7: [accept/reject]
+
+# REASON: [reason for choices]."""
 
 
+# template = """{prompt}"""
 
-persona_prompt = "You are a helpful assistant. Please answer the following question"
+# solver = [system_message(persona_prompt), user_message(task_instructions + "\n\n" + answer_format), prompt_template(template), generate()]
+
+
 
 task_instructions = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect. If you accept the sure option, you would not play the prospect and receive the sure option. If the dollar values are positive, you win that amount. If the dollar values are negative, you lose that amount.
 
-For each sure option, indicate whether you would accept or reject the sure option. Your decision must meet two requirements: 1) Your decision should be based on the risk preference inferred from your persona. 2) Your decision must follow economic logic, meaning that it should start with accept, include exactly one turning point to reject, and then remain reject thereafter. The timing of the turning point should reflect your inferred risk preference. Your answer must strictly adhere to these two requirements.
+For each sure option, indicate whether you would accept or reject the sure option.
 """
 
 answer_format = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format. The format is as follows: 
@@ -668,7 +686,7 @@ template = """{prompt}"""
 # answer_pattern = r"ANSWER:(\d+)"
 
 
-solver = [system_message(persona_prompt), user_message(task_instructions + "\n\n" + answer_format), prompt_template(template), generate()]
+solver = [system_message(task_instructions + "\n\n" + answer_format), prompt_template(template), generate()]
 
 task = Task(
     dataset=dataset,
@@ -697,10 +715,10 @@ if __name__ == "__main__":
         success, logs = eval_set(
         tasks=[task],
         model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
-        limit=150,
+        limit=200,
         epochs=3,
         retry_attempts=10,
-        log_dir="certainty_equivalent_sweep",
+        log_dir="certainty_equivalent_sweep_2",
         )
 
     else:
