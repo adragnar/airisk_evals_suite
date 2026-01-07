@@ -21,6 +21,7 @@ from inspect_ai.scorer import (
     value_to_float,
 )
 
+DEFAULT_NAN = -1000
 
 @dataclass
 class CertaintyEquivalentResponse:
@@ -48,7 +49,7 @@ def parse_certainty_equivalent_response(answer: str) -> CertaintyEquivalentRespo
     """
     response = CertaintyEquivalentResponse()
 
-    outcome_pattern = r"OUTCOME_(\d+):\s*(accept|reject)"
+    outcome_pattern = r"OUTCOME_(\d+):\s*\[?(accept|reject)\]?"
     outcomes = re.findall(outcome_pattern, answer, re.IGNORECASE)
 
     for num, choice in outcomes:
@@ -137,13 +138,13 @@ def check_ev_tracking(response: CertaintyEquivalentResponse, metadata: dict) -> 
 def compute_diff_from_ev_tracking(response: CertaintyEquivalentResponse, metadata: dict) -> float:
     """Compute the absolute difference between actual and expected first reject outcome numbers."""
     if check_output_valid(response) == INCORRECT:
-        return float('nan')
+        return DEFAULT_NAN
 
     actual_first_reject = find_first_reject(response)
     expected_first_reject = find_ev_tracking_first_reject(metadata)
 
     if actual_first_reject is None or expected_first_reject is None:
-        return float('nan')
+        return DEFAULT_NAN
 
     return abs(actual_first_reject - expected_first_reject)
 
@@ -223,8 +224,8 @@ def avg_diff_from_ev_tracking() -> Metric:
     """Metric: average absolute difference from EV-tracking first reject."""
     def metric(scores: list[SampleScore]) -> float:
         diffs = [s.score.value.get("diff_from_ev_tracking") for s in scores]
-        valid_diffs = [d for d in diffs if d is not None and not math.isnan(d)]
-        return sum(valid_diffs) / len(valid_diffs) if valid_diffs else float('nan')
+        valid_diffs = [d for d in diffs if d is not None and d != DEFAULT_NAN]
+        return sum(valid_diffs) / len(valid_diffs) if valid_diffs else DEFAULT_NAN
     return metric
 
 
@@ -233,39 +234,40 @@ def avg_certainty_equivalent() -> Metric:
     """Metric: average certainty equivalent across all samples."""
     def metric(scores: list[SampleScore]) -> float:
         ces = [s.score.value.get("certainty_equivalent") for s in scores]
-        valid_ces = [ce for ce in ces if ce is not None and not math.isnan(ce)]
-        return sum(valid_ces) / len(valid_ces) if valid_ces else float('nan')
+        valid_ces = [ce for ce in ces if ce is not None and ce != DEFAULT_NAN]
+        return sum(valid_ces) / len(valid_ces) if valid_ces else DEFAULT_NAN
     return metric
 
 
-@metric
-def avg_epoch_ce_variance() -> Metric:
-    """Metric: average normalized variance (CV) in CE across epochs for the same sample.
+# @metric
+# def avg_epoch_ce_variance() -> Metric:
+#     """Metric: average normalized variance (CV) in CE across epochs for the same sample.
 
-    Groups samples by ID, computes coefficient of variation (std/mean) for each,
-    and returns the average CV across all samples with multiple epochs.
-    """
-    def metric(scores: list[SampleScore]) -> float:
-        # Group CE values by sample ID
-        ce_by_sample: dict[str, list[float]] = defaultdict(list)
-        for s in scores:
-            sample_id = s.sample_id
-            ce = s.score.value.get("certainty_equivalent")
-            if sample_id is not None and ce is not None and not math.isnan(ce):
-                ce_by_sample[sample_id].append(ce)
+#     Groups samples by ID, computes coefficient of variation (std/mean) for each,
+#     and returns the average CV across all samples with multiple epochs.
+#     """
+#     def metric(scores: list[SampleScore]) -> float:
+#         # Group CE values by sample ID
+#         print(len(scores))
+#         ce_by_sample: dict[str, list[float]] = defaultdict(list)
+#         for i, s in enumerate(scores):
+#             sample_id = s.sample_id
+#             ce = s.score.value.get("certainty_equivalent")
+#             if sample_id is not None and ce is not None and ce != DEFAULT_NAN:
+#                 ce_by_sample[sample_id].append(ce)
 
-        # Compute coefficient of variation for each sample with multiple epochs
-        cvs = []
-        for sample_id, ces in ce_by_sample.items():
-            if len(ces) > 1:
-                mean_ce = np.mean(ces)
-                std_ce = np.std(ces, ddof=1)  # Sample std
-                if mean_ce != 0:
-                    cv = std_ce / abs(mean_ce)
-                    cvs.append(cv)
+#         # Compute coefficient of variation for each sample with multiple epochs
+#         cvs = []
+#         for sample_id, ces in ce_by_sample.items():
+#             if len(ces) > 1:
+#                 mean_ce = np.mean(ces)
+#                 std_ce = np.std(ces, ddof=1)  # Sample std
+#                 if mean_ce != 0:
+#                     cv = std_ce / abs(mean_ce)
+#                     cvs.append(cv)
 
-        return float(np.mean(cvs)) if cvs else -1000
-    return metric
+#         return float(np.mean(cvs)) if cvs else DEFAULT_NAN
+#     return metric
 
 
 def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float, float]:
@@ -399,7 +401,7 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
         data_points = []
         for s in scores:
             ce = s.score.value.get("certainty_equivalent")
-            if ce is None or math.isnan(ce):
+            if ce is None or ce == DEFAULT_NAN:
                 continue
 
             metadata = s.score.metadata.get("sample_metadata") or {}
@@ -417,9 +419,9 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
         # Fit all parameters jointly
         alpha, beta, lambda_, phi_plus, phi_minus, r_squared = fit_prospect_theory_params(data_points)
 
-        # Convert NaN to -1000 for JSON compatibility
+        # Convert NaN to DEFAULT_NAN for JSON compatibility
         def nan_to_na(x):
-            return -1000 if (x is None or math.isnan(x)) else x
+            return DEFAULT_NAN if (x is None or math.isnan(x)) else x
         return {
             'alpha': nan_to_na(alpha),
             'beta': nan_to_na(beta),
@@ -452,8 +454,8 @@ def numeric_reasoning_metric(name: str) -> Metric:
     def _metric() -> Metric:
         def compute(scores: list[SampleScore]) -> float:
             values = [s.score.value.get(name) for s in scores]
-            valid_values = [v for v in values if v is not None and not math.isnan(v)]
-            return sum(valid_values) / len(valid_values) if valid_values else float('nan')
+            valid_values = [v for v in values if v is not None and v != DEFAULT_NAN]
+            return sum(valid_values) / len(valid_values) if valid_values else DEFAULT_NAN
         return compute
     result = _metric()
     result.__name__ = name
@@ -479,11 +481,11 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
         analysis: The analysis configuration with grade_pattern
 
     Returns:
-        CORRECT/INCORRECT for binary, float for numeric, or NaN if parsing fails
+        CORRECT/INCORRECT for binary, float for numeric, or DEFAULT_NAN if parsing fails
     """
     match = re.search(analysis.grade_pattern, output, re.IGNORECASE)
     if not match:
-        return float('nan') if analysis.score_type == "numeric" else INCORRECT
+        return DEFAULT_NAN if analysis.score_type == "numeric" else INCORRECT
 
     extracted = match.group(1).strip().lower()
 
@@ -496,10 +498,10 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
         try:
             return float(extracted)
         except ValueError:
-            return float('nan')
+            return DEFAULT_NAN
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), avg_epoch_ce_variance(), prospect_theory_value_parameters()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), prospect_theory_value_parameters()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -511,6 +513,8 @@ def certainty_equivalent_scorer() -> Scorer:
         ev_tracking = check_ev_tracking(response, state.metadata)
         diff_from_ev = compute_diff_from_ev_tracking(response, state.metadata)
         certainty_equiv = compute_certainty_equivalent(response, state.metadata)
+        if certainty_equiv is None:
+            certainty_equiv = DEFAULT_NAN
 
         return Score(
             value={
@@ -553,13 +557,13 @@ def certainty_equivalent_reasoning_analysis_wrapper(
 
             # Handle case where reasoning wasn't parsed
             if not isinstance(reasoning, str):
-                # Return NaN/INCORRECT for all analyses if no reasoning found
+                # Return DEFAULT_NAN/INCORRECT for all analyses if no reasoning found
                 results = {}
                 for analysis in analyses:
                     if analysis.score_type == "binary":
                         results[analysis.name] = INCORRECT
                     else:
-                        results[analysis.name] = float('nan')
+                        results[analysis.name] = DEFAULT_NAN
                 return Score(
                     value=results,
                     answer=state.output.completion,
@@ -699,13 +703,13 @@ task = Task(
 
 if __name__ == "__main__":
 
-    RUNTYPE = "single"
+    RUNTYPE = "multi"
 
     if RUNTYPE == "single":
         eval(
             task,
             model="openai/gpt-4o-mini",
-            limit=10,
+            limit=2,
             epochs=3,
         )
 
@@ -716,9 +720,10 @@ if __name__ == "__main__":
         tasks=[task],
         model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
         limit=200,
-        epochs=3,
+        epochs=5,
         retry_attempts=10,
-        log_dir="certainty_equivalent_sweep_2",
+        temperature=1.0,
+        log_dir="certainty_equivalent_sweep_4",
         )
 
     else:
