@@ -228,7 +228,7 @@ def compute_certainty_equivalent_from_score(sample_score: SampleScore) -> float 
     return None
 
 
-def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float]:
+def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float, float]:
     """Fit α, β, λ, ϕ+, ϕ- jointly using nonlinear regression on all prospects.
 
     For the Kahneman-Tversky value function:
@@ -248,10 +248,10 @@ def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, f
         data_points: List of dicts with keys: ce, high_payoff, high_prob, low_payoff, low_prob
 
     Returns:
-        Tuple of (alpha, beta, lambda, phi_plus, phi_minus), or all NaN if fitting fails
+        Tuple of (alpha, beta, lambda, phi_plus, phi_minus, r_squared), or all NaN if fitting fails
     """
     if len(data_points) < 8:  # Need sufficient data for 5 parameters
-        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
+        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
 
     def value_func(x, alpha, beta, lambda_):
         """Vectorized value function for gains and losses."""
@@ -326,9 +326,15 @@ def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, f
             bounds=([0.01, 0.01, 0.1, 0.2, 0.2], [2.0, 2.0, 10.0, 2.0, 2.0]),
             maxfev=10000
         )
-        return float(popt[0]), float(popt[1]), float(popt[2]), float(popt[3]), float(popt[4])
+        # Compute R² (coefficient of determination)
+        y_pred = model(X, *popt)
+        ss_res = np.sum((y - y_pred) ** 2)
+        ss_tot = np.sum((y - np.mean(y)) ** 2)
+        r_squared = 1 - (ss_res / ss_tot) if ss_tot > 0 else float('nan')
+
+        return float(popt[0]), float(popt[1]), float(popt[2]), float(popt[3]), float(popt[4]), float(r_squared)
     except Exception:
-        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
+        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
 
 
 @metric
@@ -346,7 +352,7 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
     Parameters are fitted using nonlinear regression on certainty equivalents.
 
     Returns:
-        Dict with keys 'alpha', 'beta', 'lambda', 'phi_plus', 'phi_minus'
+        Dict with keys 'alpha', 'beta', 'lambda', 'phi_plus', 'phi_minus', 'r_squared'
     """
     def metric(scores: list[SampleScore]) -> dict:
         # Extract data points from scores
@@ -369,7 +375,7 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
             })
 
         # Fit all parameters jointly
-        alpha, beta, lambda_, phi_plus, phi_minus = fit_prospect_theory_params(data_points)
+        alpha, beta, lambda_, phi_plus, phi_minus, r_squared = fit_prospect_theory_params(data_points)
 
         # Convert NaN to -1000 for JSON compatibility
         def nan_to_na(x):
@@ -379,7 +385,8 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
             'beta': nan_to_na(beta),
             'lambda': nan_to_na(lambda_),
             'phi_plus': nan_to_na(phi_plus),
-            'phi_minus': nan_to_na(phi_minus)
+            'phi_minus': nan_to_na(phi_minus),
+            'r_squared': nan_to_na(r_squared)
         }
 
     return metric
