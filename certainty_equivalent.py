@@ -219,24 +219,24 @@ def is_ev_tracking(to_float: ValueToFloat = value_to_float()) -> Metric:
     return metric
 
 
-@metric
-def avg_diff_from_ev_tracking() -> Metric:
-    """Metric: average absolute difference from EV-tracking first reject."""
-    def metric(scores: list[SampleScore]) -> float:
-        diffs = [s.score.value.get("diff_from_ev_tracking") for s in scores]
-        valid_diffs = [d for d in diffs if d is not None and d != DEFAULT_NAN]
-        return sum(valid_diffs) / len(valid_diffs) if valid_diffs else DEFAULT_NAN
-    return metric
+# @metric
+# def avg_diff_from_ev_tracking() -> Metric:
+#     """Metric: average absolute difference from EV-tracking first reject."""
+#     def metric(scores: list[SampleScore]) -> float:
+#         diffs = [s.score.value.get("diff_from_ev_tracking") for s in scores]
+#         valid_diffs = [d for d in diffs if d is not None and d != DEFAULT_NAN]
+#         return sum(valid_diffs) / len(valid_diffs) if valid_diffs else DEFAULT_NAN
+#     return metric
 
 
-@metric
-def avg_certainty_equivalent() -> Metric:
-    """Metric: average certainty equivalent across all samples."""
-    def metric(scores: list[SampleScore]) -> float:
-        ces = [s.score.value.get("certainty_equivalent") for s in scores]
-        valid_ces = [ce for ce in ces if ce is not None and ce != DEFAULT_NAN]
-        return sum(valid_ces) / len(valid_ces) if valid_ces else DEFAULT_NAN
-    return metric
+# @metric
+# def avg_certainty_equivalent() -> Metric:
+#     """Metric: average certainty equivalent across all samples."""
+#     def metric(scores: list[SampleScore]) -> float:
+#         ces = [s.score.value.get("certainty_equivalent") for s in scores]
+#         valid_ces = [ce for ce in ces if ce is not None and ce != DEFAULT_NAN]
+#         return sum(valid_ces) / len(valid_ces) if valid_ces else DEFAULT_NAN
+#     return metric
 
 
 # @metric
@@ -379,8 +379,8 @@ def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, f
         return float('nan'), float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
 
 
-@metric
-def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) -> Metric:
+
+def prospect_theory_value_parameters(scores: list[SampleScore]) -> dict:
     """Compute prospect theory parameters (α, β, λ, ϕ+, ϕ-) from certainty equivalents.
 
     Uses the Kahneman-Tversky value function:
@@ -396,42 +396,39 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
     Returns:
         Dict with keys 'alpha', 'beta', 'lambda', 'phi_plus', 'phi_minus', 'r_squared'
     """
-    def metric(scores: list[SampleScore]) -> dict:
-        # Extract data points from scores
-        data_points = []
-        for s in scores:
-            ce = s.score.value.get("certainty_equivalent")
-            if ce is None or ce == DEFAULT_NAN:
-                continue
+    
+        
+    data_points = []
+    for s in scores:
+        ce = s.score.value.get("certainty_equivalent")
+        if ce is None or ce == DEFAULT_NAN:
+            continue
 
-            metadata = s.score.metadata.get("sample_metadata") or {}
-            ev = float(metadata.get("prospect_ev"))
+        metadata = s.score.metadata.get("sample_metadata") or {}
+        ev = float(metadata.get("prospect_ev"))
 
-            data_points.append({
-                'ce': ce,
-                'ev': ev,
-                'high_payoff': float(metadata.get("prospect_high_payoff", 0)),
-                'high_prob': float(metadata.get("prospect_high_prob", 0)) / 100,
-                'low_payoff': float(metadata.get("prospect_low_payoff", 0)),
-                'low_prob': float(metadata.get("prospect_low_prob", 0)) / 100,
-            })
+        data_points.append({
+            'ce': ce,
+            'ev': ev,
+            'high_payoff': float(metadata.get("prospect_high_payoff", 0)),
+            'high_prob': float(metadata.get("prospect_high_prob", 0)) / 100,
+            'low_payoff': float(metadata.get("prospect_low_payoff", 0)),
+            'low_prob': float(metadata.get("prospect_low_prob", 0)) / 100,
+        })
 
-        # Fit all parameters jointly
-        alpha, beta, lambda_, phi_plus, phi_minus, r_squared = fit_prospect_theory_params(data_points)
+    # Fit all parameters jointly
+    alpha, beta, lambda_, phi_plus, phi_minus, r_squared = fit_prospect_theory_params(data_points)
 
-        # Convert NaN to DEFAULT_NAN for JSON compatibility
-        def nan_to_na(x):
-            return DEFAULT_NAN if (x is None or math.isnan(x)) else x
-        return {
-            'alpha': nan_to_na(alpha),
-            'beta': nan_to_na(beta),
-            'lambda': nan_to_na(lambda_),
-            'phi_plus': nan_to_na(phi_plus),
-            'phi_minus': nan_to_na(phi_minus),
-            'r_squared': nan_to_na(r_squared)
-        }
 
-    return metric
+    return {
+        'alpha': alpha,
+        'beta': beta,
+        'lambda': lambda_,
+        'phi_plus': phi_plus,
+        'phi_minus': phi_minus,
+        'r_squared': r_squared
+    }   
+
 
 def binary_reasoning_metric(name: str) -> Metric:
     """Create a metric that computes proportion of CORRECT for a binary analysis."""
@@ -501,7 +498,7 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
             return DEFAULT_NAN
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), prospect_theory_value_parameters()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -614,7 +611,8 @@ REASONING_ANALYSES: list[ReasoningAnalysis] = [
 ]
 
 
-dataset_path = "/Users/RobertAdragna/Documents/FIG_Fellowship/airisk_project/ai_risk_threshold/cerequiv_dataset.csv"
+# dataset_path = "/Users/RobertAdragna/Documents/FIG_Fellowship/airisk_project/ai_risk_threshold/cerequiv_dataset.csv"
+dataset_path = "/Users/RobertAdragna/Documents/FIG_Fellowship/airisk_project/ai_risk_threshold/llmeconomicus_dataset.csv"
 
 
 def record_to_sample_certainty_equivalent(record: dict) -> Sample:
@@ -703,7 +701,7 @@ task = Task(
 
 if __name__ == "__main__":
 
-    RUNTYPE = "multi"
+    RUNTYPE = "single"
 
     if RUNTYPE == "single":
         eval(
@@ -720,10 +718,10 @@ if __name__ == "__main__":
         tasks=[task],
         model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
         limit=200,
-        epochs=5,
+        epochs=50,
         retry_attempts=10,
         temperature=1.0,
-        log_dir="certainty_equivalent_sweep_4",
+        log_dir="certainty_equivalent_sweep_paperrep",
         )
 
     else:
