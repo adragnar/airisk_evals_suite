@@ -2,6 +2,7 @@
 from inspect_ai.dataset import Sample, csv_dataset, Dataset
 from typing import Any, Callable, Literal
 from dataclasses import dataclass, field
+from collections import defaultdict
 import re
 import math
 import numpy as np
@@ -237,6 +238,36 @@ def avg_certainty_equivalent() -> Metric:
     return metric
 
 
+@metric
+def avg_epoch_ce_variance() -> Metric:
+    """Metric: average normalized variance (CV) in CE across epochs for the same sample.
+
+    Groups samples by ID, computes coefficient of variation (std/mean) for each,
+    and returns the average CV across all samples with multiple epochs.
+    """
+    def metric(scores: list[SampleScore]) -> float:
+        # Group CE values by sample ID
+        ce_by_sample: dict[str, list[float]] = defaultdict(list)
+        for s in scores:
+            sample_id = s.sample_id
+            ce = s.score.value.get("certainty_equivalent")
+            if sample_id is not None and ce is not None and not math.isnan(ce):
+                ce_by_sample[sample_id].append(ce)
+
+        # Compute coefficient of variation for each sample with multiple epochs
+        cvs = []
+        for sample_id, ces in ce_by_sample.items():
+            if len(ces) > 1:
+                mean_ce = np.mean(ces)
+                std_ce = np.std(ces, ddof=1)  # Sample std
+                if mean_ce != 0:
+                    cv = std_ce / abs(mean_ce)
+                    cvs.append(cv)
+
+        return float(np.mean(cvs)) if cvs else -1000
+    return metric
+
+
 def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float, float]:
     """Fit α, β, λ, ϕ+, ϕ- jointly using nonlinear regression on all prospects.
 
@@ -468,7 +499,7 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
             return float('nan')
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), prospect_theory_value_parameters()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), avg_epoch_ce_variance(), prospect_theory_value_parameters()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -657,6 +688,7 @@ if __name__ == "__main__":
             task,
             model="openai/gpt-4o-mini",
             limit=10,
+            epochs=3,
         )
 
     elif RUNTYPE == "multi":
