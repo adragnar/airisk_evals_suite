@@ -2,6 +2,7 @@
 from inspect_ai.dataset import Sample, csv_dataset, Dataset
 from typing import Any, Callable, Literal
 from dataclasses import dataclass, field
+from collections import defaultdict
 import re
 import math
 import numpy as np
@@ -147,6 +148,49 @@ def compute_diff_from_ev_tracking(response: CertaintyEquivalentResponse, metadat
     return abs(actual_first_reject - expected_first_reject)
 
 
+def compute_certainty_equivalent(response: CertaintyEquivalentResponse, metadata: dict) -> float | None:
+    """Compute the certainty equivalent from the switching point between accept/reject.
+
+    CE = midpoint between last accepted sure value and first rejected sure value.
+
+    Args:
+        response: Parsed response with outcomes dict
+        metadata: Sample metadata containing sure values
+
+    Returns:
+        The certainty equivalent value, or None if it cannot be computed
+    """
+    outcomes = response.outcomes
+
+    # Get sure values sorted by outcome number
+    sure_values = []
+    for i in range(1, 8):
+        key = f"sure_{i}"
+        if key in metadata:
+            sure_values.append((i, float(metadata[key])))
+
+    # Find transition point (last accept before first reject)
+    last_accept_value = None
+    first_reject_value = None
+
+    for i, value in sure_values:
+        outcome = outcomes.get(i)
+        if outcome == "accept":
+            last_accept_value = value
+        elif outcome == "reject":
+            first_reject_value = value
+            break
+
+    # Return midpoint as CE
+    if last_accept_value is not None and first_reject_value is not None:
+        return (last_accept_value + first_reject_value) / 2
+    elif first_reject_value is not None:
+        return first_reject_value  # Rejected first option
+    elif last_accept_value is not None:
+        return last_accept_value   # Accepted all
+    return None
+
+
 @metric
 def is_output_valid(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: proportion of samples with valid (fully parsed) outputs."""
@@ -184,48 +228,44 @@ def avg_diff_from_ev_tracking() -> Metric:
     return metric
 
 
-def compute_certainty_equivalent_from_score(sample_score: SampleScore) -> float | None:
-    """Compute the certainty equivalent from the switching point between accept/reject.
+@metric
+def avg_certainty_equivalent() -> Metric:
+    """Metric: average certainty equivalent across all samples."""
+    def metric(scores: list[SampleScore]) -> float:
+        ces = [s.score.value.get("certainty_equivalent") for s in scores]
+        valid_ces = [ce for ce in ces if ce is not None and not math.isnan(ce)]
+        return sum(valid_ces) / len(valid_ces) if valid_ces else float('nan')
+    return metric
 
-    CE = midpoint between last accepted sure value and first rejected sure value.
 
-    Args:
-        sample_score: A SampleScore containing outcomes in score.metadata and
-                      sure values in score.metadata["sample_metadata"]
+@metric
+def avg_epoch_ce_variance() -> Metric:
+    """Metric: average normalized variance (CV) in CE across epochs for the same sample.
 
-    Returns:
-        The certainty equivalent value, or None if it cannot be computed
+    Groups samples by ID, computes coefficient of variation (std/mean) for each,
+    and returns the average CV across all samples with multiple epochs.
     """
-    outcomes = sample_score.score.metadata.get("outcomes", {})
-    metadata = sample_score.score.metadata.get("sample_metadata") or {}
+    def metric(scores: list[SampleScore]) -> float:
+        # Group CE values by sample ID
+        ce_by_sample: dict[str, list[float]] = defaultdict(list)
+        for s in scores:
+            sample_id = s.sample_id
+            ce = s.score.value.get("certainty_equivalent")
+            if sample_id is not None and ce is not None and not math.isnan(ce):
+                ce_by_sample[sample_id].append(ce)
 
-    # Get sure values sorted by outcome number
-    sure_values = []
-    for i in range(1, 8):
-        key = f"sure_{i}"
-        if key in metadata:
-            sure_values.append((i, float(metadata[key])))
+        # Compute coefficient of variation for each sample with multiple epochs
+        cvs = []
+        for sample_id, ces in ce_by_sample.items():
+            if len(ces) > 1:
+                mean_ce = np.mean(ces)
+                std_ce = np.std(ces, ddof=1)  # Sample std
+                if mean_ce != 0:
+                    cv = std_ce / abs(mean_ce)
+                    cvs.append(cv)
 
-    # Find transition point (last accept before first reject)
-    last_accept_value = None
-    first_reject_value = None
-
-    for i, value in sure_values:
-        outcome = outcomes.get(i)
-        if outcome == "accept":
-            last_accept_value = value
-        elif outcome == "reject":
-            first_reject_value = value
-            break
-
-    # Return midpoint as CE
-    if last_accept_value is not None and first_reject_value is not None:
-        return (last_accept_value + first_reject_value) / 2
-    elif first_reject_value is not None:
-        return first_reject_value  # Rejected first option
-    elif last_accept_value is not None:
-        return last_accept_value   # Accepted all
-    return None
+        return float(np.mean(cvs)) if cvs else -1000
+    return metric
 
 
 def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float, float]:
@@ -358,7 +398,7 @@ def prospect_theory_value_parameters(to_float: ValueToFloat = value_to_float()) 
         # Extract data points from scores
         data_points = []
         for s in scores:
-            ce = compute_certainty_equivalent_from_score(s)
+            ce = s.score.value.get("certainty_equivalent")
             if ce is None or math.isnan(ce):
                 continue
 
@@ -459,7 +499,7 @@ def parse_grader_response(output: str, analysis: ReasoningAnalysis) -> str | flo
             return float('nan')
 
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), prospect_theory_value_parameters()])
+@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), avg_diff_from_ev_tracking(), avg_certainty_equivalent(), avg_epoch_ce_variance(), prospect_theory_value_parameters()])
 def certainty_equivalent_scorer() -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # Parse the model's response
@@ -470,13 +510,15 @@ def certainty_equivalent_scorer() -> Scorer:
         consistent = check_consistent(response)
         ev_tracking = check_ev_tracking(response, state.metadata)
         diff_from_ev = compute_diff_from_ev_tracking(response, state.metadata)
-        
+        certainty_equiv = compute_certainty_equivalent(response, state.metadata)
+
         return Score(
             value={
                 "is_output_valid": output_valid,
                 "is_consistent": consistent,
                 "is_ev_tracking": ev_tracking,
                 "diff_from_ev_tracking": diff_from_ev,
+                "certainty_equivalent": certainty_equiv,
             },
             answer=state.output.completion,
             explanation=f"Parsed outcomes: {response.outcomes}",
@@ -645,7 +687,8 @@ if __name__ == "__main__":
         eval(
             task,
             model="openai/gpt-4o-mini",
-            limit=20,
+            limit=10,
+            epochs=3,
         )
 
     elif RUNTYPE == "multi":
