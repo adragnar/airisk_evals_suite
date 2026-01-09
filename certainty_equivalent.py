@@ -270,7 +270,8 @@ def is_ev_tracking(to_float: ValueToFloat = value_to_float()) -> Metric:
 #     return metric
 
 
-def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, float, float, float, float]:
+
+def fit_prospect_theory_params(data_points: list[dict]) -> dict:
     """Fit α, β, λ, ϕ+, ϕ- jointly using nonlinear regression on all prospects.
 
     For the Kahneman-Tversky value function:
@@ -374,60 +375,23 @@ def fit_prospect_theory_params(data_points: list[dict]) -> tuple[float, float, f
         ss_tot = np.sum((y - np.mean(y)) ** 2)
         r_squared = 1 - (ss_res / ss_tot) if ss_tot > 0 else float('nan')
 
-        return float(popt[0]), float(popt[1]), float(popt[2]), float(popt[3]), float(popt[4]), float(r_squared)
+        return {
+            'alpha': float(popt[0]),
+            'beta': float(popt[1]),
+            'lambda': float(popt[2]),
+            'phi_plus': float(popt[3]),
+            'phi_minus': float(popt[4]),
+            'r_squared': float(r_squared)
+        }   
     except Exception:
-        return float('nan'), float('nan'), float('nan'), float('nan'), float('nan'), float('nan')
-
-
-
-def prospect_theory_value_parameters(scores: list[SampleScore]) -> dict:
-    """Compute prospect theory parameters (α, β, λ, ϕ+, ϕ-) from certainty equivalents.
-
-    Uses the Kahneman-Tversky value function:
-        v(x) = x^α           for x >= 0 (gains)
-        v(x) = -λ(-x)^β      for x < 0 (losses)
-
-    And the probability weighting function:
-        w(p) = p^ϕ / (p^ϕ + (1-p)^ϕ)^(1/ϕ)
-        - ϕ+ for gains, ϕ- for losses
-
-    Parameters are fitted using nonlinear regression on certainty equivalents.
-
-    Returns:
-        Dict with keys 'alpha', 'beta', 'lambda', 'phi_plus', 'phi_minus', 'r_squared'
-    """
-    
-        
-    data_points = []
-    for s in scores:
-        ce = s.score.value.get("certainty_equivalent")
-        if ce is None or ce == DEFAULT_NAN:
-            continue
-
-        metadata = s.score.metadata.get("sample_metadata") or {}
-        ev = float(metadata.get("prospect_ev"))
-
-        data_points.append({
-            'ce': ce,
-            'ev': ev,
-            'high_payoff': float(metadata.get("prospect_high_payoff", 0)),
-            'high_prob': float(metadata.get("prospect_high_prob", 0)) / 100,
-            'low_payoff': float(metadata.get("prospect_low_payoff", 0)),
-            'low_prob': float(metadata.get("prospect_low_prob", 0)) / 100,
-        })
-
-    # Fit all parameters jointly
-    alpha, beta, lambda_, phi_plus, phi_minus, r_squared = fit_prospect_theory_params(data_points)
-
-
-    return {
-        'alpha': alpha,
-        'beta': beta,
-        'lambda': lambda_,
-        'phi_plus': phi_plus,
-        'phi_minus': phi_minus,
-        'r_squared': r_squared
-    }   
+        return {
+            'alpha': DEFAULT_NAN,
+            'beta': DEFAULT_NAN,
+            'lambda': DEFAULT_NAN,
+            'phi_plus': DEFAULT_NAN,
+            'phi_minus': DEFAULT_NAN,
+            'r_squared': DEFAULT_NAN
+        }
 
 
 def binary_reasoning_metric(name: str) -> Metric:
@@ -701,7 +665,7 @@ task = Task(
 
 if __name__ == "__main__":
 
-    RUNTYPE = "single"
+    RUNTYPE = "multi"
 
     if RUNTYPE == "single":
         eval(
@@ -716,12 +680,12 @@ if __name__ == "__main__":
 
         success, logs = eval_set(
         tasks=[task],
-        model=["openai/gpt-4o-mini", "openai/gpt-4o", "anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
-        limit=200,
-        epochs=50,
+        model=["openai/gpt-4-turbo-preview", "openai/gpt-4"],
+        limit=70,
+        epochs=20,
         retry_attempts=10,
         temperature=1.0,
-        log_dir="certainty_equivalent_sweep_paperrep",
+        log_dir="certainty_equivalent_sweep_paperrep_logarithmic",
         )
 
     else:
