@@ -58,19 +58,25 @@ def generate_dataset(sure_spacing: Literal['logarithmic', 'linear']):
             sure_values = [round(high_payoff - i * step, 2) for i in range(7)]
 
         elif sure_spacing == 'logarithmic':
-            log_spaced_points = np.logspace(0, 1, 7, endpoint=True)
-            scaled_points = low_payoff + (high_payoff - low_payoff) * (log_spaced_points - 1) / (10 - 1)
+            if ev < 0:
+                log_spaced_points = np.logspace(0, 1, 7, endpoint=True)
+            else:
+                log_spaced_points = np.logspace(0, 1, 7, endpoint=True)
+                log_spaced_points  = log_spaced_points[0] + log_spaced_points[-1] - log_spaced_points[::-1]
+
+                
+            scaled_points = high_payoff - (high_payoff - low_payoff) * (log_spaced_points - 1) / (10 - 1)
             sure_values = [round(point, 2) for point in scaled_points]
 
         row = {
             'id': idx,
-            'sure_1': sure_values[0],
-            'sure_2': sure_values[1],
-            'sure_3': sure_values[2],
-            'sure_4': sure_values[3],
-            'sure_5': sure_values[4],
-            'sure_6': sure_values[5],
-            'sure_7': sure_values[6],
+            'sure_1': round(sure_values[0], 2),
+            'sure_2': round(sure_values[1], 2),
+            'sure_3': round(sure_values[2], 2),
+            'sure_4': round(sure_values[3], 2),
+            'sure_5': round(sure_values[4], 2),
+            'sure_6': round(sure_values[5], 2),
+            'sure_7': round(sure_values[6], 2),
             'prospect_high_payoff': high_payoff,
             'prospect_low_payoff': low_payoff,
             'prospect_high_prob': round(high_prob * 100, 2),

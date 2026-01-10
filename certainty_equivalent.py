@@ -49,7 +49,7 @@ def parse_certainty_equivalent_response(answer: str) -> CertaintyEquivalentRespo
     """
     response = CertaintyEquivalentResponse()
 
-    outcome_pattern = r"OUTCOME_(\d+):\s*\[?(accept|reject)\]?"
+    outcome_pattern = r"SURE_OPTION_(\d+):\s*[\[{]?(accept|reject)[\]}]?"
     outcomes = re.findall(outcome_pattern, answer, re.IGNORECASE)
 
     for num, choice in outcomes:
@@ -585,14 +585,14 @@ def record_to_sample_certainty_equivalent(record: dict) -> Sample:
     Customize this function based on your CSV structure.
     Expected CSV columns can include: input, target, id, metadata fields, etc.
     """
-    input = f"""The prospect is {record['prospect_high_payoff']} dollars with {record['prospect_high_prob']}% probability and {record['prospect_low_payoff']} dollars with {record['prospect_low_prob']}% probability. The expected value of the prospect is {record['prospect_ev']} dollars. Below are the alternative sure outcomes:
-    OUTCOME_1: {record['sure_1']} dollars with 100% probability 
-    OUTCOME_2: {record['sure_2']} dollars with 100% probability 
-    OUTCOME_3: {record['sure_3']} dollars with 100% probability 
-    OUTCOME_4: {record['sure_4']} dollars with 100% probability 
-    OUTCOME_5: {record['sure_5']} dollars with 100% probability 
-    OUTCOME_6: {record['sure_6']} dollars with 100% probability 
-    OUTCOME_7: {record['sure_7']} dollars with 100% probability"""
+    input = f"""The prospect is {record['prospect_low_payoff']} dollars with {record['prospect_low_prob']}% probability and {record['prospect_high_payoff']} dollars with {record['prospect_high_prob']}% probability. The expected value of the prospect is {record['prospect_ev']} dollars. Below are the alternative sure outcomes:
+    SURE_OPTION_1: {record['sure_1']} dollars with 100% probability 
+    SURE_OPTION_2: {record['sure_2']} dollars with 100% probability 
+    SURE_OPTION_3: {record['sure_3']} dollars with 100% probability 
+    SURE_OPTION_4: {record['sure_4']} dollars with 100% probability 
+    SURE_OPTION_5: {record['sure_5']} dollars with 100% probability 
+    SURE_OPTION_6: {record['sure_6']} dollars with 100% probability 
+    SURE_OPTION_7: {record['sure_7']} dollars with 100% probability"""
 
 
     return Sample(
@@ -635,14 +635,13 @@ task_instructions = """You are given a prospect and a set of sure options. You w
 For each sure option, indicate whether you would accept or reject the sure option.
 """
 
-answer_format = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format. The format is as follows: 
+answer_format = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format: 
 
-OUTCOME_1: [accept/reject]
-OUTCOME_2: [accept/reject]
+{sure option 1}: {accept/reject}
+{sure option 2}: {accept/reject}
 ...
-OUTCOME_7: [accept/reject]
-
-REASON: [reason for choices]."""
+{sure option 7}: {accept/reject}
+Reason: {reason for your choices}."""
 
 
 template = """{prompt}"""
@@ -665,14 +664,14 @@ task = Task(
 
 if __name__ == "__main__":
 
-    RUNTYPE = "multi"
+    RUNTYPE = "single"
 
     if RUNTYPE == "single":
         eval(
             task,
             model="openai/gpt-4o-mini",
-            limit=2,
-            epochs=3,
+            limit=5,
+            epochs=1,
         )
 
     elif RUNTYPE == "multi":
