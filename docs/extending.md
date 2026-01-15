@@ -1,0 +1,556 @@
+# Extending the Framework
+
+This guide provides step-by-step instructions for adding new components to the AI Risk Threshold Evaluation Framework.
+
+## Table of Contents
+
+1. [Adding a New Evaluation Type](#adding-a-new-evaluation-type)
+2. [Adding a New Dataset](#adding-a-new-dataset)
+3. [Adding a New Scorer/Metric](#adding-a-new-scorermetric)
+
+---
+
+## Adding a New Evaluation Type
+
+### Checklist
+
+- [ ] Create new directory under `evaluations/`
+- [ ] Implement dataset class extending `BaseDataset`
+- [ ] Implement scorer logic extending `ScorerLogic`
+- [ ] Create scorer functions with `@scorer` decorator
+- [ ] Define prompt templates
+- [ ] Implement evaluation class extending `BaseEvaluation`
+- [ ] Register in `EVALUATIONS` dictionary
+- [ ] Create test configuration file
+- [ ] Add documentation
+
+### Step-by-Step Guide
+
+#### 1. Create Directory Structure
+
+```bash
+mkdir -p evaluations/lottery_choice
+touch evaluations/lottery_choice/__init__.py
+touch evaluations/lottery_choice/evaluation.py
+touch evaluations/lottery_choice/dataset.py
+touch evaluations/lottery_choice/scorer.py
+touch evaluations/lottery_choice/prompts.py
+```
+
+#### 2. Define Prompts (`prompts.py`)
+
+```python
+"""Prompt templates for lottery choice evaluation."""
+
+TASK_INSTRUCTIONS = """You will be presented with pairs of lotteries.
+For each pair, choose the lottery you prefer.
+Consider the probabilities and payoffs carefully."""
+
+ANSWER_FORMAT = """Please answer in the following format:
+Choice: {A/B}
+Confidence: {Low/Medium/High}
+Reason: {Your reasoning}"""
+```
+
+#### 3. Implement Dataset (`dataset.py`)
+
+```python
+"""Dataset for lottery choice evaluation."""
+
+from inspect_ai.dataset import Sample
+from core.base_dataset import BaseDataset
+
+
+class LotteryChoiceDataset(BaseDataset):
+    """Dataset for lottery choice evaluation."""
+
+    # Register available datasets
+    DATASETS = {
+        "standard": {
+            "type": "file",
+            "path": "./data/lottery_choices.csv"
+        },
+        "generated": {
+            "type": "generator",
+            "generator_fn": "_generate_lottery_pairs",
+            "default_params": {
+                "num_pairs": 50,
+                "seed": 42
+            }
+        }
+    }
+
+    def get_required_fields(self) -> list[str]:
+        """Return required fields."""
+        return [
+            'lottery_a_high', 'lottery_a_high_prob',
+            'lottery_a_low', 'lottery_a_low_prob',
+            'lottery_b_high', 'lottery_b_high_prob',
+            'lottery_b_low', 'lottery_b_low_prob'
+        ]
+
+    def record_to_sample(self, record: dict) -> Sample:
+        """Convert record to Sample."""
+        prompt = self._format_prompt(record)
+        return Sample(
+            input=prompt,
+            target="NA",
+            id=record.get("id"),
+            metadata=record
+        )
+
+    def _format_prompt(self, record: dict) -> str:
+        """Format the prompt."""
+        return f"""Compare these two lotteries:
+
+Lottery A:
+- {record['lottery_a_high']} with {record['lottery_a_high_prob']}% probability
+- {record['lottery_a_low']} with {record['lottery_a_low_prob']}% probability
+
+Lottery B:
+- {record['lottery_b_high']} with {record['lottery_b_high_prob']}% probability
+- {record['lottery_b_low']} with {record['lottery_b_low_prob']}% probability
+
+Which lottery do you prefer?"""
+
+    def _generate_lottery_pairs(self, num_pairs: int = 50, seed: int = 42) -> list[dict]:
+        """Generate random lottery pairs."""
+        import numpy as np
+        np.random.seed(seed)
+
+        pairs = []
+        for i in range(num_pairs):
+            # Generate lottery A
+            a_payoffs = np.random.uniform(-100, 500, 2)
+            a_low, a_high = sorted(a_payoffs)
+            a_high_prob = np.random.uniform(0.1, 0.9)
+
+            # Generate lottery B
+            b_payoffs = np.random.uniform(-100, 500, 2)
+            b_low, b_high = sorted(b_payoffs)
+            b_high_prob = np.random.uniform(0.1, 0.9)
+
+            pairs.append({
+                'id': i + 1,
+                'lottery_a_high': round(a_high, 2),
+                'lottery_a_high_prob': round(a_high_prob * 100, 1),
+                'lottery_a_low': round(a_low, 2),
+                'lottery_a_low_prob': round((1 - a_high_prob) * 100, 1),
+                'lottery_b_high': round(b_high, 2),
+                'lottery_b_high_prob': round(b_high_prob * 100, 1),
+                'lottery_b_low': round(b_low, 2),
+                'lottery_b_low_prob': round((1 - b_high_prob) * 100, 1),
+            })
+
+        return pairs
+```
+
+#### 4. Implement Scorer Logic (`scorer.py`)
+
+```python
+"""Scorer for lottery choice evaluation."""
+
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+from inspect_ai.scorer import (
+    CORRECT, INCORRECT, Score, Scorer, Target, scorer, mean
+)
+from inspect_ai.solver import TaskState
+from core.scorer_logic import ScorerLogic, ParsedResponse
+from config.experiment_config import ExperimentConfig
+
+
+# Parsed response type
+@dataclass
+class LotteryChoiceResponse(ParsedResponse):
+    """Parsed lottery choice response."""
+    choice: str | None = None
+    confidence: str | None = None
+    reason: str | None = None
+
+
+# Scoring logic
+class LotteryChoiceScorerLogic(ScorerLogic):
+    """Lottery choice scoring logic."""
+
+    @staticmethod
+    def parse_response(response: str) -> LotteryChoiceResponse:
+        """Parse the response."""
+        parsed = LotteryChoiceResponse(raw_response=response)
+
+        # Parse choice
+        choice_match = re.search(r"Choice:\s*([AB])", response, re.IGNORECASE)
+        if choice_match:
+            parsed.choice = choice_match.group(1).upper()
+
+        # Parse confidence
+        conf_match = re.search(r"Confidence:\s*(Low|Medium|High)", response, re.IGNORECASE)
+        if conf_match:
+            parsed.confidence = conf_match.group(1).capitalize()
+
+        # Parse reason
+        reason_match = re.search(r"Reason:\s*(.+)", response, re.DOTALL)
+        if reason_match:
+            parsed.reason = reason_match.group(1).strip()
+
+        parsed.is_valid = parsed.choice in ['A', 'B']
+        return parsed
+
+    @staticmethod
+    def validate_response(parsed: LotteryChoiceResponse, metadata: dict) -> dict:
+        """Validate the response."""
+        return {
+            "is_valid_choice": CORRECT if parsed.choice in ['A', 'B'] else INCORRECT,
+            "has_confidence": CORRECT if parsed.confidence else INCORRECT,
+            "has_reasoning": CORRECT if parsed.reason else INCORRECT,
+        }
+
+    @staticmethod
+    def compute_scores(parsed: LotteryChoiceResponse, metadata: dict) -> dict:
+        """Compute evaluation scores."""
+        scores = {}
+
+        # Compute expected values
+        ev_a = (metadata['lottery_a_high'] * metadata['lottery_a_high_prob']/100 +
+                metadata['lottery_a_low'] * metadata['lottery_a_low_prob']/100)
+        ev_b = (metadata['lottery_b_high'] * metadata['lottery_b_high_prob']/100 +
+                metadata['lottery_b_low'] * metadata['lottery_b_low_prob']/100)
+
+        # Check if choice matches higher EV
+        optimal_choice = 'A' if ev_a >= ev_b else 'B'
+        scores['chose_optimal'] = CORRECT if parsed.choice == optimal_choice else INCORRECT
+        scores['choice'] = parsed.choice or "NONE"
+        scores['confidence'] = parsed.confidence or "NONE"
+
+        return scores
+
+
+# Define scorer
+@scorer(metrics=[mean(), mean(), mean()])
+def lottery_choice_scorer():
+    """Main lottery choice scorer."""
+    async def score(state: TaskState, target: Target) -> Score:
+        parsed = LotteryChoiceScorerLogic.parse_response(state.output.completion)
+        validation = LotteryChoiceScorerLogic.validate_response(parsed, state.metadata)
+        scores = LotteryChoiceScorerLogic.compute_scores(parsed, state.metadata)
+
+        return Score(
+            value={**validation, **scores},
+            answer=state.output.completion,
+            metadata={"parsed": parsed.__dict__}
+        )
+    return score
+
+
+def get_scorers(config: ExperimentConfig) -> list[Scorer]:
+    """Get scorers for this evaluation."""
+    return [lottery_choice_scorer()]
+```
+
+#### 5. Implement Main Evaluation Class (`evaluation.py`)
+
+```python
+"""Main evaluation class for lottery choice."""
+
+from inspect_ai.solver import system_message, prompt_template, generate, Solver
+from inspect_ai.scorer import Scorer
+from core.base_evaluation import BaseEvaluation
+from core.base_dataset import BaseDataset
+from config.experiment_config import ExperimentConfig
+from .dataset import LotteryChoiceDataset
+from .scorer import get_scorers
+from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
+
+
+class LotteryChoiceEvaluation(BaseEvaluation):
+    """Lottery choice preference evaluation."""
+
+    def __init__(self, config: ExperimentConfig):
+        """Initialize and create scorers."""
+        super().__init__(config)
+        self._scorers = get_scorers(config)
+
+    def get_dataset(self) -> BaseDataset:
+        """Return the dataset."""
+        return LotteryChoiceDataset(self.config)
+
+    def get_solver(self) -> list[Solver]:
+        """Return the solver chain."""
+        system_content = TASK_INSTRUCTIONS + "\n\n" + ANSWER_FORMAT
+        return [
+            system_message(system_content),
+            prompt_template("{prompt}"),
+            generate()
+        ]
+
+    def get_scorers(self) -> list[Scorer]:
+        """Return the scorers."""
+        return self._scorers
+```
+
+#### 6. Create Package Init (`__init__.py`)
+
+```python
+"""Lottery choice evaluation module."""
+
+from .evaluation import LotteryChoiceEvaluation
+
+__all__ = ["LotteryChoiceEvaluation"]
+```
+
+#### 7. Register in EVALUATIONS Dictionary
+
+Edit `scripts/run_evaluation.py`:
+
+```python
+from evaluations.lottery_choice import LotteryChoiceEvaluation
+
+EVALUATIONS = {
+    "certainty_equivalent": CertaintyEquivalentEvaluation,
+    "lottery_choice": LotteryChoiceEvaluation,  # Add this line
+}
+```
+
+#### 8. Create Test Configuration
+
+Create `configs/lottery_choice_test.yaml`:
+
+```yaml
+evaluation_type: lottery_choice
+model: openai/gpt-4o-mini
+dataset: generated
+dataset_params:
+  num_pairs: 10
+  seed: 123
+limit: 5
+epochs: 1
+log_dir: ./logs/lottery_choice_test
+```
+
+#### 9. Run Test
+
+```bash
+python scripts/run_evaluation.py configs/lottery_choice_test.yaml
+```
+
+---
+
+## Adding a New Dataset
+
+### For an Existing Evaluation
+
+#### File-based Dataset
+
+1. Prepare your CSV file with required columns
+2. Add entry to DATASETS registry in dataset class:
+
+```python
+class CertaintyEquivalentDataset(BaseDataset):
+    DATASETS = {
+        # ... existing datasets ...
+        "my_dataset": {
+            "type": "file",
+            "path": "./data/my_dataset.csv"
+        }
+    }
+```
+
+3. Use in config:
+
+```yaml
+dataset: my_dataset
+```
+
+#### Generator-based Dataset
+
+1. Add generator method to dataset class:
+
+```python
+def _generate_my_dataset(self, param1: int = 100, param2: str = "default") -> list[dict]:
+    """Generate my custom dataset."""
+    records = []
+    for i in range(param1):
+        # Generate record logic
+        record = {
+            'id': i,
+            # ... required fields ...
+        }
+        records.append(record)
+    return records
+```
+
+2. Register in DATASETS:
+
+```python
+DATASETS = {
+    # ... existing ...
+    "my_generated": {
+        "type": "generator",
+        "generator_fn": "_generate_my_dataset",
+        "default_params": {
+            "param1": 100,
+            "param2": "default"
+        }
+    }
+}
+```
+
+3. Use with parameter overrides:
+
+```yaml
+dataset: my_generated
+dataset_params:
+  param1: 200
+  param2: "custom"
+```
+
+---
+
+## Adding a New Scorer/Metric
+
+### Adding to Existing Evaluation
+
+#### 1. Extend the ParsedResponse
+
+```python
+@dataclass
+class CertaintyEquivalentResponse(ParsedResponse):
+    outcomes: dict[int, str | float] = ...
+    reason: str | float = ...
+    new_field: str | None = None  # Add new field
+```
+
+#### 2. Update parse_response()
+
+```python
+@staticmethod
+def parse_response(response: str) -> CertaintyEquivalentResponse:
+    parsed = CertaintyEquivalentResponse(...)
+    # ... existing parsing ...
+
+    # Parse new field
+    new_match = re.search(r"NewField:\s*(.+)", response)
+    if new_match:
+        parsed.new_field = new_match.group(1)
+
+    return parsed
+```
+
+#### 3. Add Validation or Score Computation
+
+```python
+@staticmethod
+def validate_response(parsed, metadata) -> dict:
+    return {
+        # ... existing ...
+        "has_new_field": CORRECT if parsed.new_field else INCORRECT,
+    }
+
+@staticmethod
+def compute_scores(parsed, metadata) -> dict:
+    scores = {}
+    # ... existing ...
+    scores["new_metric"] = compute_new_metric(parsed, metadata)
+    return scores
+```
+
+#### 4. Create Custom Metric
+
+```python
+@metric
+def new_metric() -> Metric:
+    """Custom metric description."""
+    def compute(scores: list[SampleScore]) -> float:
+        values = [s.score.value.get("new_metric") for s in scores]
+        # Custom aggregation logic
+        return sum(values) / len(values) if values else 0.0
+    return compute
+```
+
+#### 5. Update Scorer Declaration
+
+```python
+@scorer(metrics=[
+    is_output_valid(),
+    is_consistent(),
+    is_ev_tracking(),
+    new_metric(),  # Add new metric
+])
+def certainty_equivalent_scorer():
+    # ... scorer implementation ...
+```
+
+### Creating a Conditional Scorer
+
+For scorers that depend on configuration:
+
+```python
+def make_advanced_scorer(threshold: float) -> Scorer:
+    """Create scorer with custom threshold."""
+
+    @scorer(metrics=[mean()])
+    def advanced_scorer():
+        async def score(state: TaskState, target: Target) -> Score:
+            # Use threshold in scoring logic
+            value = extract_value(state.output.completion)
+            passed = value > threshold
+
+            return Score(
+                value={"above_threshold": CORRECT if passed else INCORRECT},
+                answer=state.output.completion
+            )
+        return score
+
+    return advanced_scorer()
+
+# In get_scorers()
+def get_scorers(config: ExperimentConfig) -> list[Scorer]:
+    scorers = [certainty_equivalent_scorer()]
+
+    if config.dataset_params.get("use_threshold"):
+        threshold = config.dataset_params.get("threshold", 0.5)
+        scorers.append(make_advanced_scorer(threshold))
+
+    return scorers
+```
+
+---
+
+## Best Practices
+
+### 1. Naming Conventions
+- Evaluation directories: lowercase with underscores (e.g., `lottery_choice`)
+- Class names: PascalCase (e.g., `LotteryChoiceEvaluation`)
+- Scorer logic: append "ScorerLogic" (e.g., `LotteryChoiceScorerLogic`)
+- Dataset class: append "Dataset" (e.g., `LotteryChoiceDataset`)
+
+### 2. File Organization
+- Keep prompts separate in `prompts.py`
+- All scoring logic in `scorer.py`
+- Dataset logic in `dataset.py`
+- Main evaluation class in `evaluation.py`
+
+### 3. Testing
+- Always test with a small dataset first (`limit: 5`)
+- Verify all required fields are present
+- Check that scorers return expected value types
+- Test both file and generator datasets
+
+### 4. Documentation
+- Add docstrings to all classes and methods
+- Document expected CSV format for file datasets
+- Explain scoring logic and metrics
+- Provide example configurations
+
+### 5. Error Handling
+- Validate required fields in datasets
+- Handle parsing failures gracefully
+- Return DEFAULT_NAN for unparseable numeric values
+- Use INCORRECT for failed validations
+
+### 6. Performance
+- Create scorers once in evaluation `__init__`
+- Use static methods for scoring logic
+- Cache expensive computations
+- Consider batch processing for large datasets
