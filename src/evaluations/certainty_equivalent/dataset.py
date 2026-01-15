@@ -54,6 +54,10 @@ class CertaintyEquivalentDataset(BaseDataset):
             "type": "file",
             "path": "./src/evaluations/certainty_equivalent/dataset_files/orig_cerequiv_dataset.csv"
         },
+        "cerequiv_midpoint": {
+            "type": "file",
+            "path": "./src/evaluations/certainty_equivalent/dataset_files/cerequiv_dataset_at_midpoint.csv"
+        },
     }
 
     def get_required_fields(self) -> list[str]:
