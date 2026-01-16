@@ -1,62 +1,48 @@
 """Task builder for composing evaluation components.
 
-This module provides TaskBuilder which composes evaluation components
-(dataset, solver, scorers) into an Inspect AI Task.
+This module provides the build_task function which composes evaluation components
+(dataset, solver, scorers) into an Inspect AI Task based on experiment configuration.
 """
 
-from inspect_ai import Task
+from inspect_ai import Task, task
 from inspect_ai.model import GenerateConfig
-from src.core.base_evaluation import BaseEvaluation
+
 from src.config.experiment_config import ExperimentConfig
+from src.core.base_evaluation import BaseEvaluation
+from src.evaluations.certainty_equivalent import CertaintyEquivalentEvaluation
 
+# Registry of available evaluation types
+EVALUATIONS: dict[str, type[BaseEvaluation]] = {
+    "certainty_equivalent": CertaintyEquivalentEvaluation,
+}
 
-class TaskBuilder:
-    """Composes evaluation components into an Inspect AI Task.
+@task
+def build_task(config: ExperimentConfig, **kwargs) -> Task:
+    """Build an Inspect AI Task from experiment configuration.
 
-    Attributes:
-        config: Experiment configuration
+    Args:
+        config: Experiment configuration containing evaluation_type,
+                model, dataset, and other parameters.
+
+    Returns:
+        Configured Inspect AI Task ready for evaluation.
+
+    Raises:
+        KeyError: If config.evaluation_type is not in EVALUATIONS registry.
     """
+    # Look up and instantiate evaluation
+    evaluation_cls = EVALUATIONS[config.evaluation_type]
+    evaluation = evaluation_cls(config)
 
-    def __init__(self, config: ExperimentConfig):
-        """Initialize the task builder with configuration.
+    # Get components from evaluation
+    dataset = evaluation.get_dataset()
+    solver = evaluation.get_solver()
+    scorers = evaluation.get_scorers()
 
-        Args:
-            config: Experiment configuration
-        """
-        self.config = config
-        self._evaluation = None
-
-    def with_evaluation(self, evaluation: BaseEvaluation) -> "TaskBuilder":
-        """Set the evaluation that provides dataset, solver, and scorer.
-
-        Args:
-            evaluation: Evaluation instance that provides components
-
-        Returns:
-            Self for method chaining
-        """
-        self._evaluation = evaluation
-        return self
-
-    def build(self) -> Task:
-        """Build and return the configured Task.
-
-        Returns:
-            Configured Inspect AI Task
-
-        Raises:
-            ValueError: If evaluation has not been set
-        """
-        if self._evaluation is None:
-            raise ValueError("Must set evaluation before building")
-
-        dataset = self._evaluation.get_dataset()
-        solver = self._evaluation.get_solver()
-        scorers = self._evaluation.get_scorers()
-
-        return Task(
-            dataset=dataset.load(),
-            solver=solver,  # list[Solver]
-            scorer=scorers,  # list[Scorer] - Inspect AI handles both single scorer and list
-            config=GenerateConfig(max_connections=self.config.max_connections)
-        )
+    # Build and return Task
+    return Task(
+        dataset=dataset.load(),
+        solver=solver,
+        scorer=scorers,
+        config=GenerateConfig(max_connections=config.max_connections),
+    )

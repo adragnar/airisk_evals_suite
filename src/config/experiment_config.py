@@ -3,7 +3,7 @@
 This module provides a dataclass for managing experiment configurations.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
@@ -38,3 +38,7 @@ class ExperimentConfig:
     epochs: int = 1
     retry_attempts: int = 3
     log_dir: str = "./logs"
+
+    def to_dict(self) -> dict:
+        """Return the configuration as a dictionary."""
+        return asdict(self)

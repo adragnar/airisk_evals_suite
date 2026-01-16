@@ -16,13 +16,7 @@ from inspect_ai import eval, eval_set
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from src.config.experiment_config import ExperimentConfig
-from src.core.task_builder import TaskBuilder
-from src.evaluations.certainty_equivalent import CertaintyEquivalentEvaluation
-
-# Simple dictionary mapping evaluation names to classes
-EVALUATIONS = {
-    "certainty_equivalent": CertaintyEquivalentEvaluation,
-}
+from src.core.task_builder import build_task, EVALUATIONS
 
 
 def parse_dataset_param(value: str) -> tuple[str, str]:
@@ -158,12 +152,8 @@ def main():
         log_dir=args.log_dir,
     )
 
-    # Get evaluation class and instantiate
-    evaluation_cls = EVALUATIONS[config.evaluation_type]
-    evaluation = evaluation_cls(config)
-
     # Build task
-    task = TaskBuilder(config).with_evaluation(evaluation).build()
+    task = build_task(config, **config.to_dict())
 
     # Run evaluation
     log_dir = Path(config.log_dir)
