@@ -17,7 +17,7 @@ ai_risk_threshold/
 │   ├── base_evaluation.py        # Abstract BaseEvaluation class
 │   ├── base_dataset.py           # Abstract BaseDataset class
 │   ├── scorer_logic.py           # Abstract ScorerLogic class
-│   └── task_builder.py           # TaskBuilder that composes components
+│   └── task_builder.py           # build_task() function and EVALUATIONS registry
 │
 ├── evaluations/                   # Evaluation implementations
 │   ├── __init__.py
@@ -120,8 +120,9 @@ logs/
 
 **ExperimentConfig** (`experiment_config.py`)
 - Central configuration dataclass that holds all experiment parameters
-- Created from CLI arguments via `from_args()` method
-- Validates required fields (evaluation_type, model, dataset)
+- Created directly from CLI arguments in `run_evaluation.py`
+- Required fields: evaluation_type, model, dataset, temperature, epochs, log_dir
+- Supports serialization to dictionary via `to_dict()` method
 
 ### Core Framework (`core/`)
 
@@ -143,9 +144,9 @@ logs/
 - Pure functional approach - no instance state, no config dependency
 - Enables testable, reusable scoring logic
 
-**TaskBuilder** (`task_builder.py`)
-- Composes evaluation components into Inspect AI Tasks
-- Uses builder pattern with fluent interface
+**task_builder** (`task_builder.py`)
+- Contains `build_task()` function that composes evaluation components into Inspect AI Tasks
+- Houses the `EVALUATIONS` registry mapping evaluation types to their classes
 - Bridges our framework with Inspect AI's Task system
 - Handles GenerateConfig for API connection management
 
@@ -187,16 +188,14 @@ python -m src.scripts.run_evaluation \
   --evaluation_type certainty_equivalent \  # Required
   --model openai/gpt-4o-mini \              # Required
   --dataset cerequiv_midpoint \             # Required
-  --temperature 1.0 \                       # Default: 1.0
+  --temperature 1.0 \                       # Required
+  --epochs 3 \                              # Required
+  --log_dir ./logs/1_my_exp \               # Required
   --max_connections 50 \                    # Default: 50
-  --epochs 3 \                              # Default: 1
   --limit 100 \                             # Default: None (all)
-  --log_dir ./logs/1_my_exp \               # Default: ./logs
   --shuffle \                               # Default: True
   --retry_attempts 3 \                      # Default: 3
-  --reasoning_analysis \                    # Default: False
-  --grader_model openai/gpt-4o-mini \       # Default: openai/gpt-4o-mini
-  --dataset_param key value                 # Repeatable
+  --dataset_params '{"key": "value"}'       # Default: {} (JSON format)
 ```
 
 ## Data Flow
@@ -210,7 +209,7 @@ graph LR
     E --> F[Dataset]
     E --> G[Solver]
     E --> H[Scorers]
-    F --> I[TaskBuilder]
+    F --> I[build_task]
     G --> I
     H --> I
     I --> J[Inspect AI Task]
@@ -225,7 +224,7 @@ graph LR
 4. **Configuration**: CLI flags parsed into ExperimentConfig
 5. **Evaluation Selection**: Config specifies evaluation_type → Script selects from EVALUATIONS dict
 6. **Component Creation**: Evaluation class instantiates and creates dataset, solver, scorers
-7. **Task Building**: TaskBuilder composes components into Inspect AI Task
+7. **Task Building**: `build_task()` composes components into Inspect AI Task
 8. **Execution**: Inspect AI runs the task with specified model
 9. **Results**: Logs saved to batch directory
 
@@ -236,16 +235,14 @@ graph LR
 | `--evaluation_type` | str | Yes | - | Type of evaluation ("certainty_equivalent", etc.) |
 | `--model` | str | Yes | - | Model to evaluate |
 | `--dataset` | str | Yes | - | Dataset name from evaluation's registry |
-| `--temperature` | float | No | 1.0 | Generation temperature |
+| `--temperature` | float | Yes | - | Generation temperature |
+| `--epochs` | int | Yes | - | Number of evaluation epochs |
+| `--log_dir` | str | Yes | - | Directory for logs |
 | `--max_connections` | int | No | 50 | Max parallel API connections |
 | `--shuffle` | flag | No | True | Shuffle the dataset |
 | `--limit` | int | No | None | Max samples to evaluate |
-| `--epochs` | int | No | 1 | Number of evaluation epochs |
 | `--retry_attempts` | int | No | 3 | Retry attempts for failures |
-| `--log_dir` | str | No | ./logs | Directory for logs |
-| `--reasoning_analysis` | flag | No | False | Enable reasoning analysis |
-| `--grader_model` | str | No | openai/gpt-4o-mini | Model for reasoning analysis |
-| `--dataset_param` | key value | No | {} | Dataset parameter override (repeatable) |
+| `--dataset_params` | JSON str | No | {} | Dataset parameter overrides (JSON format) |
 
 ## Lifecycle of an Evaluation Run
 
@@ -272,9 +269,9 @@ graph LR
    - Evaluation provides cached scorers via `get_scorers()`
 
 5. **Task Creation**
-   - TaskBuilder receives evaluation instance
-   - Builder calls component methods and assembles Task
-   - GenerateConfig applied for connection management
+   - `build_task()` instantiates the evaluation class
+   - Calls `get_dataset()`, `get_solver()`, `get_scorers()` methods
+   - Assembles components into Inspect AI Task with GenerateConfig
 
 6. **Execution Phase**
    - Inspect AI receives Task

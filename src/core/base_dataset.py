@@ -25,15 +25,15 @@ class BaseDataset(ABC):
     # Each subclass defines this registry
     DATASETS: dict[str, dict] = {}
 
-    def __init__(self, config: ExperimentConfig):
+    def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict):
         """Initialize the dataset with configuration.
 
         Args:
             config: Experiment configuration
         """
-        self.dataset_name = config.dataset
-        self.shuffle = config.shuffle
-        self.dataset_params = config.dataset_params
+        self.dataset_name = dataset_name
+        self.shuffle = shuffle
+        self.dataset_params = dataset_params
 
     @abstractmethod
     def record_to_sample(self, record: dict) -> Sample:

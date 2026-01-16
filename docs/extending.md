@@ -7,6 +7,7 @@ This guide provides step-by-step instructions for adding new components to the A
 1. [Adding a New Evaluation Type](#adding-a-new-evaluation-type)
 2. [Adding a New Dataset](#adding-a-new-dataset)
 3. [Adding a New Scorer/Metric](#adding-a-new-scorermetric)
+4. [Adding a New Parameter to an Existing Evaluation](#adding-a-new-parameter-to-an-existing-evaluation)
 
 ---
 
@@ -58,7 +59,7 @@ Reason: {Your reasoning}"""
 """Dataset for lottery choice evaluation."""
 
 from inspect_ai.dataset import Sample
-from core.base_dataset import BaseDataset
+from src.core.base_dataset import BaseDataset
 
 
 class LotteryChoiceDataset(BaseDataset):
@@ -157,13 +158,13 @@ from inspect_ai.scorer import (
     CORRECT, INCORRECT, Score, Scorer, Target, scorer, mean
 )
 from inspect_ai.solver import TaskState
-from core.scorer_logic import ScorerLogic, ParsedResponse
-from config.experiment_config import ExperimentConfig
+from src.core.scorer_logic import ScorerLogic
+from src.config.experiment_config import ExperimentConfig
 
 
 # Parsed response type
 @dataclass
-class LotteryChoiceResponse(ParsedResponse):
+class LotteryChoiceResponse:
     """Parsed lottery choice response."""
     choice: str | None = None
     confidence: str | None = None
@@ -177,7 +178,7 @@ class LotteryChoiceScorerLogic(ScorerLogic):
     @staticmethod
     def parse_response(response: str) -> LotteryChoiceResponse:
         """Parse the response."""
-        parsed = LotteryChoiceResponse(raw_response=response)
+        parsed = LotteryChoiceResponse()
 
         # Parse choice
         choice_match = re.search(r"Choice:\s*([AB])", response, re.IGNORECASE)
@@ -194,7 +195,6 @@ class LotteryChoiceScorerLogic(ScorerLogic):
         if reason_match:
             parsed.reason = reason_match.group(1).strip()
 
-        parsed.is_valid = parsed.choice in ['A', 'B']
         return parsed
 
     @staticmethod
@@ -255,9 +255,9 @@ def get_scorers(config: ExperimentConfig) -> list[Scorer]:
 
 from inspect_ai.solver import system_message, prompt_template, generate, Solver
 from inspect_ai.scorer import Scorer
-from core.base_evaluation import BaseEvaluation
-from core.base_dataset import BaseDataset
-from config.experiment_config import ExperimentConfig
+from src.core.base_evaluation import BaseEvaluation
+from src.core.base_dataset import BaseDataset
+from src.config.experiment_config import ExperimentConfig
 from .dataset import LotteryChoiceDataset
 from .scorer import get_scorers
 from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
@@ -273,7 +273,11 @@ class LotteryChoiceEvaluation(BaseEvaluation):
 
     def get_dataset(self) -> BaseDataset:
         """Return the dataset."""
-        return LotteryChoiceDataset(self.config)
+        return LotteryChoiceDataset(
+            dataset_name=self.config.dataset,
+            shuffle=self.config.shuffle,
+            dataset_params=self.config.dataset_params
+        )
 
     def get_solver(self) -> list[Solver]:
         """Return the solver chain."""
@@ -301,37 +305,32 @@ __all__ = ["LotteryChoiceEvaluation"]
 
 #### 7. Register in EVALUATIONS Dictionary
 
-Edit `scripts/run_evaluation.py`:
+Edit `src/core/task_builder.py`:
 
 ```python
-from evaluations.lottery_choice import LotteryChoiceEvaluation
+from src.evaluations.lottery_choice import LotteryChoiceEvaluation
 
-EVALUATIONS = {
+# Registry of available evaluation types
+EVALUATIONS: dict[str, type[BaseEvaluation]] = {
     "certainty_equivalent": CertaintyEquivalentEvaluation,
     "lottery_choice": LotteryChoiceEvaluation,  # Add this line
 }
 ```
 
-#### 8. Create Test Configuration
+#### 8. Run Test
 
-Create `configs/lottery_choice_test.yaml`:
-
-```yaml
-evaluation_type: lottery_choice
-model: openai/gpt-4o-mini
-dataset: generated
-dataset_params:
-  num_pairs: 10
-  seed: 123
-limit: 5
-epochs: 1
-log_dir: ./logs/lottery_choice_test
-```
-
-#### 9. Run Test
+Test your new evaluation with CLI flags:
 
 ```bash
-python scripts/run_evaluation.py configs/lottery_choice_test.yaml
+python -m src.scripts.run_evaluation \
+  --evaluation_type lottery_choice \
+  --model openai/gpt-4o-mini \
+  --dataset generated \
+  --temperature 1.0 \
+  --epochs 1 \
+  --log_dir ./logs/lottery_choice_test \
+  --limit 5 \
+  --dataset_params '{"num_pairs": 10, "seed": 123}'
 ```
 
 ---
@@ -356,10 +355,16 @@ class CertaintyEquivalentDataset(BaseDataset):
     }
 ```
 
-3. Use in config:
+3. Use via CLI:
 
-```yaml
-dataset: my_dataset
+```bash
+python -m src.scripts.run_evaluation \
+  --evaluation_type certainty_equivalent \
+  --model openai/gpt-4o-mini \
+  --dataset my_dataset \
+  --temperature 1.0 \
+  --epochs 1 \
+  --log_dir ./logs/test
 ```
 
 #### Generator-based Dataset
@@ -396,13 +401,17 @@ DATASETS = {
 }
 ```
 
-3. Use with parameter overrides:
+3. Use with parameter overrides via CLI:
 
-```yaml
-dataset: my_generated
-dataset_params:
-  param1: 200
-  param2: "custom"
+```bash
+python -m src.scripts.run_evaluation \
+  --evaluation_type certainty_equivalent \
+  --model openai/gpt-4o-mini \
+  --dataset my_generated \
+  --temperature 1.0 \
+  --epochs 1 \
+  --log_dir ./logs/test \
+  --dataset_params '{"param1": 200, "param2": "custom"}'
 ```
 
 ---
@@ -513,6 +522,189 @@ def get_scorers(config: ExperimentConfig) -> list[Scorer]:
         scorers.append(make_advanced_scorer(threshold))
 
     return scorers
+```
+
+---
+
+## Adding a New Parameter to an Existing Evaluation
+
+This section describes how to add a new CLI parameter that will be used by an existing evaluation type.
+
+### Parameter Checklist
+
+- [ ] Add parameter to argparse in `run_evaluation.py`
+- [ ] Add parameter to `ExperimentConfig` dataclass
+- [ ] Pass parameter from evaluation class to the relevant component (dataset, solver, or scorer)
+- [ ] Modify the component to accept and use the parameter
+
+### Parameter Step-by-Step Guide
+
+#### 1. Add Parameter to argparse (`src/scripts/run_evaluation.py`)
+
+Add the new parameter to the argument parser. Determine whether it should be required or optional, and set an appropriate default value if optional.
+
+**For a required parameter:**
+
+```python
+#region Required Eval arguments
+parser.add_argument(
+    "--my_required_param",
+    type=str,
+    required=True,
+    help="Description of the parameter"
+)
+#endregion
+```
+
+**For an optional parameter:**
+
+```python
+#region Always Optional Eval arguments
+parser.add_argument(
+    "--my_optional_param",
+    type=float,
+    default=0.5,
+    help="Description of the parameter"
+)
+#endregion
+```
+
+Then add it to the `ExperimentConfig` construction:
+
+```python
+config = ExperimentConfig(
+    # ... existing parameters ...
+    my_param=args.my_param,
+)
+```
+
+#### 2. Add Parameter to ExperimentConfig (`src/config/experiment_config.py`)
+
+Add the parameter to the `ExperimentConfig` dataclass. The optionality and default value must match what you defined in argparse.
+
+**For a required parameter** (no default, place with other required fields):
+
+```python
+@dataclass
+class ExperimentConfig:
+    # Required fields (no defaults)
+    evaluation_type: str
+    model: str | list[str]
+    dataset: str
+    my_required_param: str  # Add here
+
+    # Optional fields (with defaults)
+    temperature: float = 1.0
+    # ...
+```
+
+**For an optional parameter** (with default, place with other optional fields):
+
+```python
+@dataclass
+class ExperimentConfig:
+    # Required fields (no defaults)
+    # ...
+
+    # Optional fields (with defaults)
+    temperature: float = 1.0
+    my_optional_param: float = 0.5  # Add here
+    # ...
+```
+
+Update the docstring to document the new parameter.
+
+#### 3. Pass Parameter to Evaluation Component
+
+In the evaluation class (e.g., `src/evaluations/certainty_equivalent/evaluation.py`), pass the parameter to the relevant component. **Never pass the entire `config` object** to these components; pass only the specific parameter needed.
+
+**This step can be ambiguous.** The parameter might affect the dataset, solver, or scorer—or multiple components. Before proceeding, ask the user for clarification:
+
+- Which component(s) should receive this parameter?
+- How should the parameter modify the component's behavior?
+
+Once clarified, pass the parameter from the evaluation class to the appropriate component method.
+
+#### 4. Modify the Component to Accept the Parameter
+
+Update the component's constructor or factory function to accept and use the new parameter.
+
+**This step can also be ambiguous.** The implementation depends on:
+
+- Whether the parameter applies to all evaluations or just one
+- Whether it modifies core framework behavior or evaluation-specific logic
+- How the parameter should be used within the component
+
+Before making changes, ask the user for clarification on the intended behavior and scope of the parameter.
+
+### Example: Adding a `grader_model` Parameter
+
+Here's a complete example of adding a `grader_model` parameter to control which model grades reasoning quality.
+
+**1. In `run_evaluation.py`:**
+
+```python
+parser.add_argument(
+    "--grader_model",
+    type=str,
+    default="openai/gpt-4o-mini",
+    help="Model to use for grading reasoning"
+)
+
+# In config construction:
+config = ExperimentConfig(
+    # ...
+    grader_model=args.grader_model,
+)
+```
+
+**2. In `experiment_config.py`:**
+
+```python
+@dataclass
+class ExperimentConfig:
+    # ... required fields ...
+
+    # Optional fields (with defaults)
+    grader_model: str = "openai/gpt-4o-mini"
+    # ...
+```
+
+**3. In `evaluation.py`:**
+
+```python
+def get_scorers(self) -> list[Scorer]:
+    return [
+        certainty_equivalent_scorer(grader_model=self.config.grader_model)
+    ]
+```
+
+**4. In `scorer.py`:**
+
+```python
+@scorer(metrics=[is_output_valid(), is_consistent(), is_reasoning_ev_aware()])
+def certainty_equivalent_scorer(grader_model: str = "openai/gpt-4o-mini"):
+    async def score(state: TaskState, target: Target) -> Score:
+        parsed = CEScorerLogic.parse_response(state.output.completion)
+        scores = CEScorerLogic.compute_scores(parsed, state.metadata)
+        reasoning_scores, _ = await CEScorerLogic.compute_reasoning_analysis(
+            parsed, grader_model=grader_model
+        )
+        # ...
+    return score
+```
+
+**5. Test via CLI:**
+
+```bash
+python -m src.scripts.run_evaluation \
+  --evaluation_type certainty_equivalent \
+  --model openai/gpt-4o-mini \
+  --dataset cerequiv_midpoint \
+  --temperature 1.0 \
+  --epochs 1 \
+  --log_dir ./logs/test \
+  --grader_model openai/gpt-4o
 ```
 
 ---

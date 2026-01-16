@@ -78,11 +78,11 @@ This document explains the key architectural decisions made in the AI Risk Thres
 
 **Trade-offs**: Adds complexity to the CLI and assumes git usage (though handles non-git gracefully). The reproducibility benefits far outweigh the added complexity for research code.
 
-## Why TaskBuilder Instead of Direct Task Creation?
+## Why a Separate build_task Function Instead of Direct Task Creation?
 
-**Decision**: Use a TaskBuilder class to compose components into Tasks rather than having evaluations create Tasks directly.
+**Decision**: Use a `build_task()` function in `task_builder.py` to compose components into Tasks rather than having evaluations create Tasks directly.
 
-**Rationale**: Separates the concern of Task creation from evaluation logic. The builder pattern provides a clean interface between our framework and Inspect AI. It also centralizes Task configuration (like max_connections) and could enable Task caching or modification in the future.
+**Rationale**: Separates the concern of Task creation from evaluation logic. The function provides a clean interface between our framework and Inspect AI. It also centralizes Task configuration (like max_connections) and houses the EVALUATIONS registry, making it the single entry point for task construction.
 
 **Trade-offs**: Additional abstraction layer, but provides better separation of concerns and flexibility for future enhancements.
 
@@ -94,13 +94,13 @@ This document explains the key architectural decisions made in the AI Risk Thres
 
 **Trade-offs**: Less structure for complex metrics, but keeps simple things simple. Complex metrics can still be built using helper functions.
 
-## Why Config Validation in from_dict?
+## Why Simple Dataclass Config Instead of Schema Validation?
 
-**Decision**: Validate required fields in ExperimentConfig.from_dict() rather than using a schema validator.
+**Decision**: Use a simple dataclass for ExperimentConfig and rely on argparse for CLI validation rather than a schema validator.
 
-**Rationale**: Simple explicit validation is sufficient for our needs and provides clear error messages. We don't need the complexity of schema validation libraries for a small number of well-defined fields.
+**Rationale**: Simple explicit validation via argparse's `required=True` is sufficient for our needs and provides clear error messages. We don't need the complexity of schema validation libraries for a small number of well-defined fields. The config dataclass focuses on data holding and serialization (via `to_dict()`), while validation happens at the CLI layer.
 
-**Trade-offs**: Manual validation code, but provides precise control over error messages and validation logic without external dependencies.
+**Trade-offs**: Validation is split between argparse (required fields) and dataclass defaults (optional fields), but this provides precise control over error messages without external dependencies.
 
 ## Why No Abstract Analysis Module?
 

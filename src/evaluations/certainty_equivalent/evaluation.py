@@ -27,7 +27,7 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         Returns:
             CertaintyEquivalentDataset instance
         """
-        return CertaintyEquivalentDataset(self.config)
+        return CertaintyEquivalentDataset(dataset_name=self.config.dataset, shuffle=self.config.shuffle, dataset_params=self.config.dataset_params)
 
     def get_solver(self) -> list[Solver]:
         """Return the solver chain.
