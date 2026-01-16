@@ -38,6 +38,8 @@ limit=1  # Set to empty string for no limit: limit=
 temperature=1.0
 max_connections=50
 
+dataset_params='{"hello": 1}'
+
 # ============================================
 
 #region Run Experiment
@@ -54,7 +56,8 @@ for model in "${models[@]}"; do
       --temperature $temperature \
       --max_connections $max_connections \
       --epochs $epochs \
-      --log_dir $batch_dir"
+      --log_dir $batch_dir \
+      --dataset_params '$dataset_params'"
 
     # Add limit if specified
     if [ -n "${limit:-}" ]; then

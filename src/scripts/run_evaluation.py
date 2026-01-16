@@ -6,6 +6,7 @@ All parameters are passed via command-line flags.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def main():
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
 
-    # Required arguments
+    #region Required Eval arguments
     parser.add_argument(
         "--evaluation_type", "-e",
         type=str,
@@ -88,30 +89,25 @@ def main():
         help="Number of evaluation epochs"
     )
     parser.add_argument(
-            "--temperature", "-t",
-            type=float,
-            required=True,
-            help="Generation temperature"
-        )
+        "--temperature", "-t",
+        type=float,
+        required=True,
+        help="Generation temperature"
+    )
     parser.add_argument(
         "--log_dir",
         type=str,
         required=True,
         help="Directory for evaluation logs"
     )
+    #endregion
 
-    #Always Optional arguments with defaults
+    #region Always Optional Eval arguments
     parser.add_argument(
         "--max_connections",
         type=int,
         default=50,
         help="Maximum parallel API connections"
-    )
-    parser.add_argument(
-        "--shuffle",
-        action="store_true",
-        default=True,
-        help="Shuffle the dataset"
     )
     parser.add_argument(
         "--limit", "-l",
@@ -126,25 +122,41 @@ def main():
         default=3,
         help="Number of retry attempts for failed samples"
     )
+    #endregion
 
-
-    # Dataset parameters (repeatable)
+    #region Task arguments
     parser.add_argument(
-        "--dataset_param",
-        nargs=2,
-        action=DatasetParamAction,
-        metavar=("KEY", "VALUE"),
-        help="Dataset parameter override (can be repeated)"
+        "--shuffle",
+        action="store_true",
+        default=True,
+        help="Shuffle the dataset"
     )
 
+    parser.add_argument(
+        "--dataset_params",
+        type=json.loads,
+        default={},
+        help="Dataset parameter override (can be repeated)"
+    )
+    #endregion
     args = parser.parse_args()
 
-    # Ensure dataset_params exists
-    if not hasattr(args, 'dataset_params') or args.dataset_params is None:
-        args.dataset_params = {}
+
 
     # Build config from args
-    config = ExperimentConfig.from_args(args)
+    config = ExperimentConfig(
+        evaluation_type=args.evaluation_type,
+        model=args.model,
+        dataset=args.dataset,
+        temperature=args.temperature,
+        max_connections=args.max_connections,
+        dataset_params=args.dataset_params,
+        shuffle=args.shuffle,
+        limit=args.limit,
+        epochs=args.epochs,
+        retry_attempts=args.retry_attempts,
+        log_dir=args.log_dir,
+    )
 
     # Get evaluation class and instantiate
     evaluation_cls = EVALUATIONS[config.evaluation_type]

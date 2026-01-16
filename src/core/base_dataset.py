@@ -31,7 +31,9 @@ class BaseDataset(ABC):
         Args:
             config: Experiment configuration
         """
-        self.config = config
+        self.dataset_name = config.dataset
+        self.shuffle = config.shuffle
+        self.dataset_params = config.dataset_params
 
     @abstractmethod
     def record_to_sample(self, record: dict) -> Sample:
@@ -68,7 +70,7 @@ class BaseDataset(ABC):
         Raises:
             ValueError: If dataset name is not in registry or has invalid type
         """
-        dataset_name = self.config.dataset
+        dataset_name = self.dataset_name
 
         if dataset_name not in self.DATASETS:
             raise ValueError(
@@ -98,7 +100,7 @@ class BaseDataset(ABC):
         return csv_dataset(
             dataset_config["path"],
             self.record_to_sample,
-            shuffle=self.config.shuffle
+            shuffle=self.shuffle
         )
 
     def _load_from_generator(self, dataset_config: dict) -> Dataset:
@@ -114,7 +116,7 @@ class BaseDataset(ABC):
         # Merge default params with user overrides from config
         params = {
             **dataset_config.get("default_params", {}),
-            **self.config.dataset_params
+            **self.dataset_params
         }
 
         # Call the generator function by name
@@ -123,7 +125,7 @@ class BaseDataset(ABC):
         records = generator_fn(**params)
 
         samples = [self.record_to_sample(r) for r in records]
-        return MemoryDataset(samples, shuffle=self.config.shuffle)
+        return MemoryDataset(samples, shuffled=self.shuffle)
 
     def validate_record(self, record: dict) -> bool:
         """Validate that a record has all required fields.
