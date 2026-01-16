@@ -1,0 +1,71 @@
+#!/bin/bash
+
+#region Setup
+set -eou pipefail
+
+# === Experiment name (passed as argument) ===
+expname=${1:?Usage: $0 <experiment_name>}
+
+# === Setup experiment directory ===
+log_dir=./logs
+testdir=./logs/test
+
+if [ "$expname" = "test" ]; then
+  batch_dir="$testdir"
+  mkdir -p "$batch_dir"
+  echo "TEST MODE: Using test directory: $batch_dir"
+else
+  batch_dir=$(./experiments/setup_experiment.sh "$expname" "$log_dir")
+  echo "Creating experiment directory: $batch_dir"
+  # === Save this script for reproducibility ===
+  cp "$0" "$batch_dir/run_script.sh"
+fi
+#endregion
+
+
+# ============================================
+# === PARAMETERS - EDIT THESE FOR YOUR RUN ===
+# ============================================
+models=("openai/gpt-4o-mini")
+#Other models: "anthropic/claude-haiku-4-5-20251001" "anthropic/claude-sonnet-4-5-20250929" "anthropic/claude-opus-4-5-20251101" "openai/gpt-4o-mini" "openai/gpt-5" "openai/o3-2025-04-16" "openai/o4-mini-2025-04-16"
+
+evaluation_type=certainty_equivalent
+datasets=("cerequiv_midpoint")
+
+epochs=1
+limit=1  # Set to empty string for no limit: limit=
+
+temperature=1.0
+max_connections=50
+
+# ============================================
+
+#region Run Experiment
+# === Run batch ===
+for model in "${models[@]}"; do
+  for dataset in "${datasets[@]}"; do
+    echo "Running: $model on $dataset"
+
+    # Build command
+    cmd="python -m src.scripts.run_evaluation \
+      --evaluation_type $evaluation_type \
+      --model $model \
+      --dataset $dataset \
+      --temperature $temperature \
+      --max_connections $max_connections \
+      --epochs $epochs \
+      --log_dir $batch_dir"
+
+    # Add limit if specified
+    if [ -n "${limit:-}" ]; then
+      cmd="$cmd --limit $limit"
+    fi
+
+    # Execute
+    eval $cmd
+  done
+done
+
+echo ""
+echo "Done. Logs in: $batch_dir"
+#endregion

@@ -10,7 +10,7 @@ The AI Risk Threshold Evaluation Framework is a modular system for running behav
 ai_risk_threshold/
 ├── config/                        # Configuration management
 │   ├── __init__.py
-│   └── experiment_config.py      # ExperimentConfig dataclass, YAML/JSON loading
+│   └── experiment_config.py      # ExperimentConfig dataclass
 │
 ├── core/                          # Core abstractions and framework
 │   ├── __init__.py
@@ -31,6 +31,10 @@ ai_risk_threshold/
 │   └── mpl/                      # MPL evaluation (future)
 │       └── ...
 │
+├── experiments/                   # Experiment shell scripts
+│   ├── setup_experiment.sh       # Shared setup (creates dirs, saves git info)
+│   └── run_batch.sh              # Template for running batch experiments
+│
 ├── scripts/                       # Entry points and utilities
 │   ├── __init__.py
 │   └── run_evaluation.py         # Main CLI entry point
@@ -44,16 +48,80 @@ ai_risk_threshold/
     └── ...
 ```
 
+## Running Experiments
+
+### Quick Start
+
+1. **Copy the template**: `cp experiments/run_batch.sh experiments/my_experiment.sh`
+2. **Edit parameters**: Modify the PARAMETERS section in your new script
+3. **Run**: `./experiments/my_experiment.sh my_experiment_name`
+
+### Test Mode
+
+Use `test` as the experiment name to run in test mode:
+```bash
+./experiments/run_batch.sh test
+```
+This uses `./logs/_test` directory instead of creating a numbered experiment folder.
+
+### Experiment Script Structure
+
+```bash
+#!/bin/bash
+set -eou pipefail
+
+# === Experiment name (passed as argument) ===
+expname=${1:?Usage: $0 <experiment_name>}
+
+# === Setup (handled by setup_experiment.sh) ===
+# Creates: ./logs/{N}_{expname}/
+# Saves: git_status.txt, run_script.sh
+
+# === Parameters - Edit these for your experiment ===
+evaluation_type=certainty_equivalent
+models=("openai/gpt-4o-mini" "openai/gpt-4o")
+datasets=("cerequiv_midpoint")
+temperature=1.0
+epochs=3
+
+# === Run batch (loops over models/datasets) ===
+for model in "${models[@]}"; do
+  for dataset in "${datasets[@]}"; do
+    python -m src.scripts.run_evaluation \
+      --evaluation_type $evaluation_type \
+      --model $model \
+      --dataset $dataset \
+      --temperature $temperature \
+      --epochs $epochs \
+      --log_dir $batch_dir
+  done
+done
+```
+
+### Resulting Folder Structure
+
+```
+logs/
+├── _test/                    # Test mode directory
+│   └── [inspect logs...]
+├── 1_baseline/
+│   ├── git_status.txt        # Git commit + dirty status
+│   ├── run_script.sh         # Copy of experiment script
+│   └── [inspect logs...]
+├── 2_temperature_sweep/
+│   ├── git_status.txt
+│   ├── run_script.sh
+│   └── [inspect logs...]
+```
+
 ## Component Responsibilities
 
 ### Configuration Layer (`config/`)
 
 **ExperimentConfig** (`experiment_config.py`)
 - Central configuration dataclass that holds all experiment parameters
-- Supports loading from YAML/JSON files
+- Created from CLI arguments via `from_args()` method
 - Validates required fields (evaluation_type, model, dataset)
-- Provides serialization methods for saving configurations
-- Enables reproducible experiments through configuration files
 
 ### Core Framework (`core/`)
 
@@ -91,85 +159,124 @@ ai_risk_threshold/
 
 Each evaluation type follows this same structure, making the pattern predictable and easy to understand.
 
+### Experiments (`experiments/`)
+
+**setup_experiment.sh**
+- Shared preprocessing script called by experiment scripts
+- Creates numbered experiment directory (`{N}_{expname}`)
+- Saves git commit hash and dirty status
+- Returns batch_dir path to caller
+
+**run_batch.sh**
+- Template script for running batch experiments
+- Copy and modify for each new experiment
+- Handles test mode when expname is "test"
+
 ### Scripts (`scripts/`)
 
 **run_evaluation.py**
 - Main CLI entry point for running evaluations
-- Handles argument parsing and configuration loading
-- Implements git tracking for reproducibility
-- Saves configuration and git state before evaluation
-- Routes to appropriate evaluation based on config
+- Accepts all parameters via command-line flags
+- Routes to appropriate evaluation based on `--evaluation_type`
 - Supports both single model and multi-model evaluations
+
+## CLI Reference
+
+```bash
+python -m src.scripts.run_evaluation \
+  --evaluation_type certainty_equivalent \  # Required
+  --model openai/gpt-4o-mini \              # Required
+  --dataset cerequiv_midpoint \             # Required
+  --temperature 1.0 \                       # Default: 1.0
+  --max_connections 50 \                    # Default: 50
+  --epochs 3 \                              # Default: 1
+  --limit 100 \                             # Default: None (all)
+  --log_dir ./logs/1_my_exp \               # Default: ./logs
+  --shuffle \                               # Default: True
+  --retry_attempts 3 \                      # Default: 3
+  --reasoning_analysis \                    # Default: False
+  --grader_model openai/gpt-4o-mini \       # Default: openai/gpt-4o-mini
+  --dataset_param key value                 # Repeatable
+```
 
 ## Data Flow
 
 ```mermaid
 graph LR
-    A[YAML Config] --> B[ExperimentConfig]
+    A[Shell Script] --> B[CLI Flags]
     B --> C[run_evaluation.py]
-    C --> D[Evaluation Class]
-    D --> E[Dataset]
-    D --> F[Solver]
-    D --> G[Scorers]
-    E --> H[TaskBuilder]
-    F --> H
-    G --> H
-    H --> I[Inspect AI Task]
-    I --> J[Evaluation Results]
+    C --> D[ExperimentConfig]
+    D --> E[Evaluation Class]
+    E --> F[Dataset]
+    E --> G[Solver]
+    E --> H[Scorers]
+    F --> I[TaskBuilder]
+    G --> I
+    H --> I
+    I --> J[Inspect AI Task]
+    J --> K[Evaluation Results]
 ```
 
 ### Detailed Flow:
 
-1. **Configuration Loading**: User provides YAML config → ExperimentConfig validates and loads
-2. **Evaluation Selection**: Config specifies evaluation_type → Script selects from EVALUATIONS dict
-3. **Component Creation**: Evaluation class instantiates and creates dataset, solver, scorers
-4. **Task Building**: TaskBuilder composes components into Inspect AI Task
-5. **Execution**: Inspect AI runs the task with specified model(s)
-6. **Results**: Logs and metrics saved to configured directory
+1. **Script Execution**: User runs experiment shell script with experiment name
+2. **Setup**: setup_experiment.sh creates numbered directory, saves git info
+3. **Batch Loop**: Script iterates over models/datasets, calling Python CLI
+4. **Configuration**: CLI flags parsed into ExperimentConfig
+5. **Evaluation Selection**: Config specifies evaluation_type → Script selects from EVALUATIONS dict
+6. **Component Creation**: Evaluation class instantiates and creates dataset, solver, scorers
+7. **Task Building**: TaskBuilder composes components into Inspect AI Task
+8. **Execution**: Inspect AI runs the task with specified model
+9. **Results**: Logs saved to batch directory
 
 ## Configuration Reference
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `evaluation_type` | str | Yes | Type of evaluation ("certainty_equivalent", "mpl", etc.) |
-| `model` | str\|list | Yes | Model(s) to evaluate |
-| `dataset` | str | Yes | Dataset name from evaluation's registry |
-| `temperature` | float | No (1.0) | Generation temperature |
-| `max_connections` | int | No (50) | Max parallel API connections |
-| `dataset_params` | dict | No ({}) | Runtime dataset parameter overrides |
-| `shuffle` | bool | No (True) | Whether to shuffle dataset |
-| `limit` | int\|None | No (None) | Max samples to evaluate |
-| `epochs` | int | No (1) | Number of evaluation epochs |
-| `retry_attempts` | int | No (3) | Retry attempts for failures |
-| `log_dir` | str | No ("./logs") | Directory for logs |
-| `reasoning_analysis` | bool | No (False) | Enable reasoning analysis |
-| `grader_model` | str | No ("openai/gpt-4o-mini") | Model for reasoning analysis |
+| Flag | Type | Required | Default | Description |
+|------|------|----------|---------|-------------|
+| `--evaluation_type` | str | Yes | - | Type of evaluation ("certainty_equivalent", etc.) |
+| `--model` | str | Yes | - | Model to evaluate |
+| `--dataset` | str | Yes | - | Dataset name from evaluation's registry |
+| `--temperature` | float | No | 1.0 | Generation temperature |
+| `--max_connections` | int | No | 50 | Max parallel API connections |
+| `--shuffle` | flag | No | True | Shuffle the dataset |
+| `--limit` | int | No | None | Max samples to evaluate |
+| `--epochs` | int | No | 1 | Number of evaluation epochs |
+| `--retry_attempts` | int | No | 3 | Retry attempts for failures |
+| `--log_dir` | str | No | ./logs | Directory for logs |
+| `--reasoning_analysis` | flag | No | False | Enable reasoning analysis |
+| `--grader_model` | str | No | openai/gpt-4o-mini | Model for reasoning analysis |
+| `--dataset_param` | key value | No | {} | Dataset parameter override (repeatable) |
 
 ## Lifecycle of an Evaluation Run
 
-1. **Startup Phase**
-   - Parse CLI arguments
-   - Load YAML configuration into ExperimentConfig
-   - Check git status (warn if uncommitted changes)
+1. **Script Startup**
+   - Parse experiment name argument
+   - Check for test mode (expname == "test")
+   - Call setup_experiment.sh to create batch directory
+   - Save copy of experiment script for reproducibility
 
-2. **Initialization Phase**
-   - Save configuration copy to log directory
-   - Save git commit hash and dirty status
+2. **Batch Execution**
+   - Loop over models and datasets
+   - For each combination, invoke Python CLI with appropriate flags
+
+3. **Python CLI Execution**
+   - Parse CLI arguments
+   - Build ExperimentConfig from args
    - Select evaluation class from EVALUATIONS dictionary
    - Instantiate evaluation (creates and caches scorers)
 
-3. **Component Assembly**
+4. **Component Assembly**
    - Evaluation provides dataset via `get_dataset()`
    - Dataset loads from file or generator based on registry
    - Evaluation provides solver chain via `get_solver()`
    - Evaluation provides cached scorers via `get_scorers()`
 
-4. **Task Creation**
+5. **Task Creation**
    - TaskBuilder receives evaluation instance
    - Builder calls component methods and assembles Task
    - GenerateConfig applied for connection management
 
-5. **Execution Phase**
+6. **Execution Phase**
    - Inspect AI receives Task
    - For each sample:
      - Apply solver chain (system message → prompt → generate)
@@ -177,7 +284,7 @@ graph LR
      - Compute scores (includes validation metrics)
      - Store results with metadata
 
-6. **Completion Phase**
+7. **Completion Phase**
    - Aggregate metrics computed
    - Results written to evaluation log
    - Summary displayed to console

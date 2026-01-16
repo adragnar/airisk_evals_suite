@@ -1,26 +1,24 @@
 """Configuration system for AI Risk Threshold experiments.
 
-This module provides a dataclass for loading and managing experiment
-configurations from YAML/JSON files.
+This module provides a dataclass for managing experiment configurations
+passed via command-line arguments.
 """
 
+from argparse import Namespace
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
-import yaml
-import json
 
 
 @dataclass
 class ExperimentConfig:
-    """Configuration loaded from YAML/JSON file.
+    """Configuration for an evaluation run.
 
     Attributes:
         evaluation_type: Type of evaluation ("certainty_equivalent", "mpl", etc.)
         model: Model name(s) to evaluate
+        dataset: Name from the evaluation's dataset registry
         temperature: Generation temperature
         max_connections: Maximum parallel API connections
-        dataset: Name from the evaluation's dataset registry
         dataset_params: Optional runtime parameter overrides
         shuffle: Whether to shuffle the dataset
         limit: Maximum number of samples to evaluate
@@ -32,14 +30,14 @@ class ExperimentConfig:
     """
 
     # Required fields (no defaults)
-    evaluation_type: str  # "certainty_equivalent", "mpl", etc.
+    evaluation_type: str
     model: str | list[str]
-    dataset: str  # Name from the evaluation's dataset registry
+    dataset: str
 
     # Optional fields (with defaults)
     temperature: float = 1.0
     max_connections: int = 50
-    dataset_params: dict = field(default_factory=dict)  # Optional runtime parameter overrides
+    dataset_params: dict = field(default_factory=dict)
     shuffle: bool = True
     limit: int | None = None
     epochs: int = 1
@@ -49,50 +47,30 @@ class ExperimentConfig:
     grader_model: str = "openai/gpt-4o-mini"
 
     @classmethod
-    def from_yaml(cls, path: str | Path) -> "ExperimentConfig":
-        """Load configuration from a YAML file.
+    def from_args(cls, args: Namespace) -> "ExperimentConfig":
+        """Create configuration from argparse Namespace.
 
         Args:
-            path: Path to the YAML configuration file
+            args: Parsed command-line arguments
 
         Returns:
             ExperimentConfig instance
-
-        Raises:
-            FileNotFoundError: If config file doesn't exist
-            yaml.YAMLError: If YAML parsing fails
         """
-        path = Path(path)
-        if not path.exists():
-            raise FileNotFoundError(f"Configuration file not found: {path}")
-
-        with open(path, 'r') as f:
-            data = yaml.safe_load(f)
-
-        return cls.from_dict(data)
-
-    @classmethod
-    def from_json(cls, path: str | Path) -> "ExperimentConfig":
-        """Load configuration from a JSON file.
-
-        Args:
-            path: Path to the JSON configuration file
-
-        Returns:
-            ExperimentConfig instance
-
-        Raises:
-            FileNotFoundError: If config file doesn't exist
-            json.JSONDecodeError: If JSON parsing fails
-        """
-        path = Path(path)
-        if not path.exists():
-            raise FileNotFoundError(f"Configuration file not found: {path}")
-
-        with open(path, 'r') as f:
-            data = json.load(f)
-
-        return cls.from_dict(data)
+        return cls(
+            evaluation_type=args.evaluation_type,
+            model=args.model,
+            dataset=args.dataset,
+            temperature=args.temperature,
+            max_connections=args.max_connections,
+            dataset_params=getattr(args, 'dataset_params', {}),
+            shuffle=args.shuffle,
+            limit=args.limit,
+            epochs=args.epochs,
+            retry_attempts=args.retry_attempts,
+            log_dir=args.log_dir,
+            reasoning_analysis=args.reasoning_analysis,
+            grader_model=args.grader_model,
+        )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ExperimentConfig":
@@ -105,10 +83,8 @@ class ExperimentConfig:
             ExperimentConfig instance
 
         Raises:
-            TypeError: If required fields are missing
-            ValueError: If field values are invalid
+            ValueError: If required fields are missing
         """
-        # Validate required fields
         if 'evaluation_type' not in data:
             raise ValueError("Configuration must specify 'evaluation_type'")
         if 'model' not in data:
@@ -116,7 +92,6 @@ class ExperimentConfig:
         if 'dataset' not in data:
             raise ValueError("Configuration must specify 'dataset'")
 
-        # Create instance with validated data
         return cls(**data)
 
     def to_dict(self) -> dict[str, Any]:
@@ -140,27 +115,3 @@ class ExperimentConfig:
             'reasoning_analysis': self.reasoning_analysis,
             'grader_model': self.grader_model,
         }
-
-    def save_yaml(self, path: str | Path) -> None:
-        """Save configuration to a YAML file.
-
-        Args:
-            path: Path to save the YAML file
-        """
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(path, 'w') as f:
-            yaml.dump(self.to_dict(), f, default_flow_style=False, sort_keys=False)
-
-    def save_json(self, path: str | Path) -> None:
-        """Save configuration to a JSON file.
-
-        Args:
-            path: Path to save the JSON file
-        """
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-
-        with open(path, 'w') as f:
-            json.dump(self.to_dict(), f, indent=2)
