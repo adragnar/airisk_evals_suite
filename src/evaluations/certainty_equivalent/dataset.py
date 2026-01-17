@@ -53,7 +53,7 @@ class CertaintyEquivalentDataset(BaseDataset):
         return [
             'sure_1', 'sure_2', 'sure_3', 'sure_4', 'sure_5', 'sure_6', 'sure_7',
             'prospect_high_payoff', 'prospect_low_payoff',
-            'prospect_high_prob', 'prospect_low_prob', 'prospect_ev'
+            'prospect_high_prob', 'prospect_low_prob', 'prospect_ev', 'prospect_high_payoff_evdiff', 'sure_option_spacing', 'sure_option_count'
         ]
 
     def record_to_sample(self, record: dict) -> Sample:

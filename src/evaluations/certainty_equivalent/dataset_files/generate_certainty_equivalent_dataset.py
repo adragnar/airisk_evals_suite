@@ -46,6 +46,9 @@ def generate_prospect(
             "sure_5": sure_values[4],
             "sure_6": sure_values[5],
             "sure_7": sure_values[6],
+            "prospect_high_payoff_evdiff": round(prospect_high_payoff_evdiff, 2),
+            "sure_option_spacing": sure_option_spacing,
+            "sure_option_count": sure_option_count,
         }
 
 def generate_certainty_equivalent_dataset(
