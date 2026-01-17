@@ -291,6 +291,8 @@ graph LR
 ### Dataset Registry Pattern
 Each dataset class defines a DATASETS dictionary mapping names to configurations:
 ```python
+from mymodule import my_generator_function
+
 DATASETS = {
     "name": {
         "type": "file",
@@ -298,11 +300,13 @@ DATASETS = {
     },
     "generated": {
         "type": "generator",
-        "generator_fn": "_generate_data",
+        "generator_fn": my_generator_function,  # Direct function reference
         "required_params": ["param1", "param2"]  # Must be provided via --dataset_params
     }
 }
 ```
+
+Data generating scripts and CSV dataset files should be placed in a `dataset_files/` subdirectory within each evaluation type (e.g., `evaluations/certainty_equivalent/dataset_files/`).
 
 ### Stateless Scorer Pattern
 Scoring logic implemented as static methods for pure functional behavior:

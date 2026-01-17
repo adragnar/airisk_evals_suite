@@ -30,15 +30,15 @@ models=("openai/gpt-4o-mini")
 #Other models: "anthropic/claude-haiku-4-5-20251001" "anthropic/claude-sonnet-4-5-20250929" "anthropic/claude-opus-4-5-20251101" "openai/gpt-4o-mini" "openai/gpt-5" "openai/o3-2025-04-16" "openai/o4-mini-2025-04-16"
 
 evaluation_type=certainty_equivalent
-datasets=("cerequiv_midpoint")
+datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit=1  # Set to empty string for no limit: limit=
+limit=2  # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
 
-dataset_params='{"hello": 1}'
+dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
 # ============================================
 

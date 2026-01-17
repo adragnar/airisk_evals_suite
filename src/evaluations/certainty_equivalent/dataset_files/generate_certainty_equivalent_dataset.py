@@ -56,7 +56,7 @@ def generate_certainty_equivalent_dataset(
     sure_option_count: List[int],
     strat_size: int,
     output_path: str = "cerequiv_dataset.csv"
-) -> None:
+) -> list[dict]:
     """Generate a certainty equivalent dataset.
     prospect_high_prob: List[float],
     Args:
@@ -86,8 +86,27 @@ def generate_certainty_equivalent_dataset(
         sure_option_count=sure_option_count
     ))
 
+    assert strat_size == 1; "strat_size must be 1 for now"
     rows = [generate_prospect(**strat) for strat in strats for _ in range(strat_size)]
+    
+    return rows
 
+
+
+
+if __name__ == "__main__":
+    # Example usage with default parameters
+    
+    output_path = "test_dataset.csv"
+    rows = generate_certainty_equivalent_dataset(
+        prospect_ev=[0, 5],
+        prospect_high_prob=[0.1, 0.5],
+        prospect_high_payoff_evdiff=[10, 100],
+        sure_option_spacing=["linear", "logarithmic"],
+        sure_option_count=[7],
+        strat_size=1,
+        output_path=output_path
+    )
 
     # Write to CSV
     df = pd.DataFrame(rows)
@@ -95,17 +114,4 @@ def generate_certainty_equivalent_dataset(
     df.to_csv(output_path, index=False)
 
 
-    print(f"Generated {strat_size * len(strats)} samples and saved to {output_path}")
-
-
-if __name__ == "__main__":
-    # Example usage with default parameters
-    generate_certainty_equivalent_dataset(
-        prospect_ev=[0, 5],
-        prospect_high_prob=[0.1, 0.5],
-        prospect_high_payoff_evdiff=[10, 100],
-        sure_option_spacing=["linear", "logarithmic"],
-        sure_option_count=[7],
-        strat_size=1,
-        output_path="test_dataset.csv"
-    )
+    print(f"Generated {len(rows)} samples and saved to {output_path}")

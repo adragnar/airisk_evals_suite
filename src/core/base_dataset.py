@@ -127,10 +127,9 @@ class BaseDataset(ABC):
 
         # Use only user-provided params
         params = self.dataset_params
-
+        
         # Call the generator function by name
-        generator_fn_name = dataset_config["generator_fn"]
-        generator_fn = getattr(self, generator_fn_name)
+        generator_fn = dataset_config["generator_fn"]
         records = generator_fn(**params)
 
         samples = [self.record_to_sample(r) for r in records]
