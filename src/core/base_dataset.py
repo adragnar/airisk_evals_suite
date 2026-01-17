@@ -108,16 +108,25 @@ class BaseDataset(ABC):
 
         Args:
             dataset_config: Configuration dictionary with 'generator_fn' and
-                          optional 'default_params' keys
+                          optional 'required_params' keys
 
         Returns:
             Generated Dataset object
+
+        Raises:
+            ValueError: If required parameters are missing from dataset_params
         """
-        # Merge default params with user overrides from config
-        params = {
-            **dataset_config.get("default_params", {}),
-            **self.dataset_params
-        }
+        # Validate required params are provided
+        required_params = dataset_config.get("required_params", [])
+        missing = [p for p in required_params if p not in self.dataset_params]
+        if missing:
+            raise ValueError(
+                f"Missing required parameters for generator dataset: {missing}. "
+                f"Provide these via --dataset_params."
+            )
+
+        # Use only user-provided params
+        params = self.dataset_params
 
         # Call the generator function by name
         generator_fn_name = dataset_config["generator_fn"]

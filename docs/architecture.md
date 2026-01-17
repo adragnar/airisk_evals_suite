@@ -299,7 +299,7 @@ DATASETS = {
     "generated": {
         "type": "generator",
         "generator_fn": "_generate_data",
-        "default_params": {...}
+        "required_params": ["param1", "param2"]  # Must be provided via --dataset_params
     }
 }
 ```
