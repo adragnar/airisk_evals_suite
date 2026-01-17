@@ -3,67 +3,91 @@ import random
 from pathlib import Path
 from typing import List
 import pandas as pd
+import numpy as np
+from typing import Literal
 
-def sample_prospect_with_ev_at_midpoint(
-    prospect_high_payoff_max: int,
-    prospect_low_payoff_min: int,
-    high_low_buffer: int,
+def generate_prospect(
+    prospect_ev: float,
+    prospect_high_prob: float,
+    prospect_high_payoff_evdiff: float,
+    sure_option_spacing: Literal["linear", "logarithmic"],
+    sure_option_count: int,
 ) -> dict:
     """Sample a prospect where EV is exactly halfway between high and low payoffs.
 
     This constraint forces probability = 0.5 for both outcomes.
     """
-    prospect_low_payoff = random.randint(prospect_low_payoff_min, prospect_high_payoff_max - high_low_buffer)
-    prospect_high_payoff = prospect_low_payoff + high_low_buffer
-    prospect_high_prob = 0.5
-    prospect_low_prob = 0.5
-    prospect_ev = (prospect_high_payoff + prospect_low_payoff) / 2
+    assert sure_option_count == 7, "Sure option count must be 7 for now"
 
+    
+    prospect_low_prob = float(1 - prospect_high_prob)
+    prospect_high_payoff = float(prospect_ev + prospect_high_payoff_evdiff)
+    prospect_low_payoff = float(prospect_ev - (prospect_high_payoff) * prospect_high_prob) / prospect_low_prob    
 
-    # Generate sure_1 through sure_7 by interpolating between high and low payoffs
-    # sure_1 = high_payoff, sure_7 = low_payoff
-    sure_values = []
-    for step in range(7):
-        # Linear interpolation: step 0 -> high_payoff, step 6 -> low_payoff
-        t = step / 6  # t goes from 0 to 1
-        sure_value = prospect_high_payoff * (1 - t) + prospect_low_payoff * t
-        sure_values.append(round(sure_value, 2))
+    # Generate sure_option_count points with linear spacing between high and low payoffs using numpy
+    if sure_option_spacing == "linear":
+        sure_values = np.linspace(prospect_high_payoff, prospect_low_payoff, sure_option_count)
+    elif sure_option_spacing == "logarithmic":
+        t = np.linspace(np.sign(prospect_high_payoff) * np.abs(prospect_high_payoff)**0.5, np.sign(prospect_low_payoff) * np.abs(prospect_low_payoff)**0.5, sure_option_count)
+        sure_values = np.sign(t) * t**2    
+    sure_values = [round(val, 2) for val in sure_values]
 
    
     return {
-        "sure_1": sure_values[0],
+            "prospect_high_payoff": round(prospect_high_payoff, 2),
+            "prospect_low_payoff": round(prospect_low_payoff, 2),
+            "prospect_high_prob": round(prospect_high_prob, 2),  # Convert to percentage
+            "prospect_low_prob": round(prospect_low_prob, 2),    # Convert to percentage
+            "prospect_ev": round(prospect_ev, 2),
+            "sure_1": sure_values[0],
             "sure_2": sure_values[1],
             "sure_3": sure_values[2],
             "sure_4": sure_values[3],
             "sure_5": sure_values[4],
             "sure_6": sure_values[5],
             "sure_7": sure_values[6],
-            "prospect_high_payoff": prospect_high_payoff,
-            "prospect_low_payoff": prospect_low_payoff,
-            "prospect_high_prob": round(prospect_high_prob * 100, 2),  # Convert to percentage
-            "prospect_low_prob": round(prospect_low_prob * 100, 2),    # Convert to percentage
-            "prospect_ev": round(prospect_ev, 2)
         }
 
 def generate_certainty_equivalent_dataset(
-    prospect_high_payoff_max: int,
-    prospect_low_payoff_min: int,
-    high_low_buffer: int,
-    N: int,
+    prospect_ev: List[float],
+    prospect_high_prob: List[float],
+    prospect_high_payoff_evdiff: List[float],
+    sure_option_spacing: List[Literal["linear", "logarithmic"]],
+    sure_option_count: List[int],
+    strat_size: int,
     output_path: str = "cerequiv_dataset.csv"
 ) -> None:
     """Generate a certainty equivalent dataset.
-
+    prospect_high_prob: List[float],
     Args:
-        prospect_high_payoff_max: Maximum possible high payoff
-        prospect_low_payoff_min: Minimum possible low payoff
-        high_low_buffer: Difference between high and low payoff
+        prospect_ev: List of prospect expected values
+        prospect_high_prob: List of prospect high probability
+        prospect_high_payoff_evdiff: List of prospect high payoff expected value difference
+        sure_option_spacing: List of sure option spacing
+        sure_option_count: List of sure option count
         N: Number of dataset entries to generate
         output_path: Path to save the CSV file
     """
-    rows = []
-    for i in range(1, N + 1):
-        rows.append(sample_prospect_with_ev_at_midpoint(prospect_high_payoff_max, prospect_low_payoff_min, high_low_buffer))
+
+    from itertools import product
+
+    def dict_product(**kwargs):
+        """Cartesian product that yields dictionaries with named keys."""
+        keys = kwargs.keys()
+        for values in product(*kwargs.values()):
+            yield dict(zip(keys, values))
+
+    # Compute the cartesian product of prospect_ev and prospect_high_prob
+    strats = list(dict_product(
+        prospect_ev=prospect_ev,
+        prospect_high_prob=prospect_high_prob,
+        prospect_high_payoff_evdiff=prospect_high_payoff_evdiff,
+        sure_option_spacing=sure_option_spacing,
+        sure_option_count=sure_option_count
+    ))
+
+    rows = [generate_prospect(**strat) for strat in strats for _ in range(strat_size)]
+
 
     # Write to CSV
     df = pd.DataFrame(rows)
@@ -71,15 +95,17 @@ def generate_certainty_equivalent_dataset(
     df.to_csv(output_path, index=False)
 
 
-    print(f"Generated {N} samples and saved to {output_path}")
+    print(f"Generated {strat_size * len(strats)} samples and saved to {output_path}")
 
 
 if __name__ == "__main__":
     # Example usage with default parameters
     generate_certainty_equivalent_dataset(
-        prospect_high_payoff_max=500,
-        prospect_low_payoff_min=-500,
-        high_low_buffer=70,
-        N=10,
+        prospect_ev=[0, 5],
+        prospect_high_prob=[0.1, 0.5],
+        prospect_high_payoff_evdiff=[10, 100],
+        sure_option_spacing=["linear", "logarithmic"],
+        sure_option_count=[7],
+        strat_size=1,
         output_path="test_dataset.csv"
     )
