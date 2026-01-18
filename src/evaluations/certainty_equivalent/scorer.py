@@ -328,7 +328,16 @@ def is_ev_tracking(to_float: ValueToFloat = value_to_float()) -> Metric:
 def is_reasoning_ev_aware(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: proportion of samples where reasoning explicitly uses EV."""
     def metric(scores: list[SampleScore]) -> float:
-        count = sum([to_float(s.score.value.get("is_reasoning_ev_aware")) for s in scores])
+        count = sum([to_float(s.score.value) for s in scores])
+        return count / len(scores) if scores else 0.0
+    return metric
+
+
+@metric
+def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
+    """Metric: Accuracy excluding all NaN values."""
+    def metric(scores: list[SampleScore]) -> float:
+        count = sum([to_float(s.score.value) for s in scores])
         return count / len(scores) if scores else 0.0
     return metric
 
@@ -337,7 +346,7 @@ def is_reasoning_ev_aware(to_float: ValueToFloat = value_to_float()) -> Metric:
 # Core Scorer Factory
 # ============================================================================
 
-@scorer(metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), is_reasoning_ev_aware()])
+@scorer(metrics=[{"is_output_valid": [accuracy_filterNaN()], "is_consistent": [accuracy_filterNaN()], "is_ev_tracking": [accuracy_filterNaN()], "is_reasoning_ev_aware": [accuracy_filterNaN()]}])
 def certainty_equivalent_scorer():
     async def score(state: TaskState, target: Target) -> Score:
         # Use the stateless logic class

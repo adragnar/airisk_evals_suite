@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from inspect_ai.solver import Solver
 from inspect_ai.scorer import Scorer
 from src.config.experiment_config import ExperimentConfig
+from inspect_ai.scorer import MetricProtocol
 
 
 class BaseEvaluation(ABC):
@@ -50,13 +51,13 @@ class BaseEvaluation(ABC):
         pass
 
     @abstractmethod
-    def get_scorers(self) -> list[Scorer]:
+    def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
         """Return the list of scorers for this evaluation.
 
         Scorers should be created once in __init__ and cached,
         not created on-the-fly, to ensure Inspect AI can compile them properly.
 
         Returns:
-            List of Inspect AI Scorer objects
+            List of tuples containing (scorer, dict(scorer_value_name:metrics_list)) tuples
         """
         pass

@@ -128,8 +128,9 @@ logs/
 
 **BaseEvaluation** (`base_evaluation.py`)
 - Abstract base class that all evaluation types must extend
-- Defines the contract: `get_dataset()`, `get_solver()`, `get_scorers()`
+- Defines the contract: `get_dataset()`, `get_solver()`, `get_scorers_and_metrics()`
 - Holds the configuration and coordinates components
+- `get_scorers_and_metrics()` returns tuples of (scorer, metrics_dict) for explicit metric assignment
 
 **BaseDataset** (`base_dataset.py`)
 - Abstract base class for managing evaluation datasets
@@ -150,6 +151,7 @@ logs/
 - Houses the `EVALUATIONS` registry mapping evaluation types to their classes
 - Bridges our framework with Inspect AI's Task system
 - Handles GenerateConfig for API connection management
+- Extracts scorers and merges metric dictionaries from `get_scorers_and_metrics()` to pass to Task separately
 
 ### Evaluation Implementations (`evaluations/`)
 
@@ -267,12 +269,13 @@ graph LR
    - Evaluation provides dataset via `get_dataset()`
    - Dataset loads from file or generator based on registry
    - Evaluation provides solver chain via `get_solver()`
-   - Evaluation provides cached scorers via `get_scorers()`
+   - Evaluation provides scorers and metrics via `get_scorers_and_metrics()`
 
 5. **Task Creation**
    - `build_task()` instantiates the evaluation class
-   - Calls `get_dataset()`, `get_solver()`, `get_scorers()` methods
-   - Assembles components into Inspect AI Task with GenerateConfig
+   - Calls `get_dataset()`, `get_solver()`, `get_scorers_and_metrics()` methods
+   - Extracts scorers from tuples and merges all metric dictionaries
+   - Assembles components into Inspect AI Task with explicit scorers and metrics
 
 6. **Execution Phase**
    - Inspect AI receives Task
@@ -325,7 +328,11 @@ Each evaluation ties together its components:
 class MyEvaluation(BaseEvaluation):
     def get_dataset(self) -> BaseDataset
     def get_solver(self) -> list[Solver]
-    def get_scorers(self) -> list[Scorer]
+    def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]
 ```
+
+The `get_scorers_and_metrics()` method returns a list of tuples where each tuple contains:
+- A scorer instance
+- A dictionary mapping score value names to lists of metrics to apply to them
 
 This architecture provides clear separation of concerns, testability, and easy extensibility while maintaining compatibility with the Inspect AI framework.

@@ -11,7 +11,8 @@ from src.core.base_dataset import BaseDataset
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer
 from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
-
+from .scorer import accuracy_filterNaN
+from inspect_ai.scorer import MetricProtocol
 
 class CertaintyEquivalentEvaluation(BaseEvaluation):
     """Certainty equivalent risk tolerance evaluation.
@@ -50,17 +51,11 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             generate()
         ]
 
-    def get_scorers(self) -> list[Scorer]:
-        """Return the list of scorers.
+    def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
+        f"""Return the list of (scorer, dict(scoree_value_name:metrics_list)) tuples.
 
         Returns:
-            List of Inspect AI Scorer objects
+            List of (scorer, metrics_dict) tuples
         """
-        scorers = [certainty_equivalent_scorer()]  # Always include core scorer
-
-        # Reasoning analysis is commented out in scorer.py
-        # if self.config.reasoning_analysis:
-        #     scorers.append(make_reasoning_scorer(self.config.grader_model))
-
-        return scorers
-        
+        return [(certainty_equivalent_scorer(), \
+            {"is_output_valid": [accuracy_filterNaN()], "is_consistent": [accuracy_filterNaN()], "is_ev_tracking": [accuracy_filterNaN()], "is_reasoning_ev_aware": [accuracy_filterNaN()]})]  

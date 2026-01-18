@@ -226,8 +226,8 @@ class LotteryChoiceScorerLogic(ScorerLogic):
         return scores
 
 
-# Define scorer
-@scorer(metrics=[mean(), mean(), mean()])
+# Define scorer (metrics are passed separately via get_scorers_and_metrics)
+@scorer(metrics=[])
 def lottery_choice_scorer():
     """Main lottery choice scorer."""
     async def score(state: TaskState, target: Target) -> Score:
@@ -241,11 +241,6 @@ def lottery_choice_scorer():
             metadata={"parsed": parsed.__dict__}
         )
     return score
-
-
-def get_scorers(config: ExperimentConfig) -> list[Scorer]:
-    """Get scorers for this evaluation."""
-    return [lottery_choice_scorer()]
 ```
 
 #### 5. Implement Main Evaluation Class (`evaluation.py`)
@@ -254,22 +249,17 @@ def get_scorers(config: ExperimentConfig) -> list[Scorer]:
 """Main evaluation class for lottery choice."""
 
 from inspect_ai.solver import system_message, prompt_template, generate, Solver
-from inspect_ai.scorer import Scorer
+from inspect_ai.scorer import Scorer, MetricProtocol
 from src.core.base_evaluation import BaseEvaluation
 from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import LotteryChoiceDataset
-from .scorer import get_scorers
+from .scorer import lottery_choice_scorer
 from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
 
 
 class LotteryChoiceEvaluation(BaseEvaluation):
     """Lottery choice preference evaluation."""
-
-    def __init__(self, config: ExperimentConfig):
-        """Initialize and create scorers."""
-        super().__init__(config)
-        self._scorers = get_scorers(config)
 
     def get_dataset(self) -> BaseDataset:
         """Return the dataset."""
@@ -288,9 +278,21 @@ class LotteryChoiceEvaluation(BaseEvaluation):
             generate()
         ]
 
-    def get_scorers(self) -> list[Scorer]:
-        """Return the scorers."""
-        return self._scorers
+    def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
+        """Return the list of (scorer, metrics_dict) tuples.
+
+        Returns:
+            List of tuples where each tuple contains a scorer and a
+            dictionary mapping score value names to their metric lists.
+        """
+        return [
+            (lottery_choice_scorer(), {
+                "is_valid_choice": [mean()],
+                "has_confidence": [mean()],
+                "has_reasoning": [mean()],
+                "chose_optimal": [mean()],
+            })
+        ]
 ```
 
 #### 6. Create Package Init (`__init__.py`)
@@ -477,17 +479,20 @@ def new_metric() -> Metric:
     return compute
 ```
 
-#### 5. Update Scorer Declaration
+#### 5. Update get_scorers_and_metrics()
+
+Add the new metric to the metrics dictionary in your evaluation class:
 
 ```python
-@scorer(metrics=[
-    is_output_valid(),
-    is_consistent(),
-    is_ev_tracking(),
-    new_metric(),  # Add new metric
-])
-def certainty_equivalent_scorer():
-    # ... scorer implementation ...
+def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
+    return [
+        (certainty_equivalent_scorer(), {
+            "is_output_valid": [accuracy_filterNaN()],
+            "is_consistent": [accuracy_filterNaN()],
+            "is_ev_tracking": [accuracy_filterNaN()],
+            "new_metric": [new_metric()],  # Add new metric
+        })
+    ]
 ```
 
 ### Creating a Conditional Scorer
@@ -498,7 +503,7 @@ For scorers that depend on configuration:
 def make_advanced_scorer(threshold: float) -> Scorer:
     """Create scorer with custom threshold."""
 
-    @scorer(metrics=[mean()])
+    @scorer(metrics=[])
     def advanced_scorer():
         async def score(state: TaskState, target: Target) -> Score:
             # Use threshold in scoring logic
@@ -513,15 +518,24 @@ def make_advanced_scorer(threshold: float) -> Scorer:
 
     return advanced_scorer()
 
-# In get_scorers()
-def get_scorers(config: ExperimentConfig) -> list[Scorer]:
-    scorers = [certainty_equivalent_scorer()]
+# In get_scorers_and_metrics()
+def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
+    scorers_and_metrics = [
+        (certainty_equivalent_scorer(), {
+            "is_output_valid": [accuracy_filterNaN()],
+            # ... other metrics
+        })
+    ]
 
-    if config.dataset_params.get("use_threshold"):
-        threshold = config.dataset_params.get("threshold", 0.5)
-        scorers.append(make_advanced_scorer(threshold))
+    if self.config.dataset_params.get("use_threshold"):
+        threshold = self.config.dataset_params.get("threshold", 0.5)
+        scorers_and_metrics.append(
+            (make_advanced_scorer(threshold), {
+                "above_threshold": [mean()],
+            })
+        )
 
-    return scorers
+    return scorers_and_metrics
 ```
 
 ---
@@ -673,16 +687,20 @@ class ExperimentConfig:
 **3. In `evaluation.py`:**
 
 ```python
-def get_scorers(self) -> list[Scorer]:
+def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
     return [
-        certainty_equivalent_scorer(grader_model=self.config.grader_model)
+        (certainty_equivalent_scorer(grader_model=self.config.grader_model), {
+            "is_output_valid": [accuracy_filterNaN()],
+            "is_consistent": [accuracy_filterNaN()],
+            "is_reasoning_ev_aware": [accuracy_filterNaN()],
+        })
     ]
 ```
 
 **4. In `scorer.py`:**
 
 ```python
-@scorer(metrics=[is_output_valid(), is_consistent(), is_reasoning_ev_aware()])
+@scorer(metrics=[])  # Metrics are passed explicitly via get_scorers_and_metrics()
 def certainty_equivalent_scorer(grader_model: str = "openai/gpt-4o-mini"):
     async def score(state: TaskState, target: Target) -> Score:
         parsed = CEScorerLogic.parse_response(state.output.completion)
@@ -742,7 +760,7 @@ python -m src.scripts.run_evaluation \
 - Use INCORRECT for failed validations
 
 ### 6. Performance
-- Create scorers once in evaluation `__init__`
 - Use static methods for scoring logic
 - Cache expensive computations
 - Consider batch processing for large datasets
+- Return scorers and metrics as tuples from `get_scorers_and_metrics()`

@@ -37,13 +37,25 @@ def build_task(config: ExperimentConfig, **kwargs) -> Task:
     # Get components from evaluation
     dataset = evaluation.get_dataset()
     solver = evaluation.get_solver()
-    scorers = evaluation.get_scorers()
+    scorers_and_metrics = evaluation.get_scorers_and_metrics()
 
+    scorers = [scorer for scorer, _ in scorers_and_metrics]
+    
+    # Merge all metric dictionaries into one mega dictionary
+    metrics = {}
+    for _, metric_dict in scorers_and_metrics:
+        metrics.update(metric_dict)
+    
 
+    # from src.evaluations.certainty_equivalent.scorer import is_output_valid, is_consistent, is_ev_tracking, test_metric, is_reasoning_ev_aware
     # Build and return Task
     return Task(
         dataset=dataset.load(),
         solver=solver,
         scorer=scorers,
+        metrics=metrics,
+        # # metrics={"is_output_valid": [test_metric()], "is_consistent": [test_metric()], "is_ev_tracking": [test_metric()], "is_reasoning_ev_aware": [test_metric()]},
+        # # metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), is_reasoning_ev_aware()],
+        # metrics=[test_metric()],
         config=GenerateConfig(max_connections=config.max_connections),
     )
