@@ -20,3 +20,6 @@ dependencies = [
     "scipy>=1.16.3",
     "statsmodels>=0.14.6",
 ]
+
+[tool.setuptools.packages.find]
+include = ["src*"]

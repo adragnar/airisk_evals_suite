@@ -322,6 +322,39 @@ class CEScorerLogic(ScorerLogic):
     def compute_scores(parsed, metadata) -> dict
 ```
 
+**CRITICAL: Scorer Return Value Requirements**
+
+Scorers MUST return a `Score` with `value` set to a **dictionary of named score values**, not a single value. Each key in the dictionary becomes a named score that can have metrics applied to it.
+
+```python
+# CORRECT - returns dictionary of named scores
+return Score(
+    value={
+        "is_valid": CORRECT,
+        "accuracy": 0.85,
+        "response_length": 150
+    },
+    answer=state.output.completion
+)
+
+# WRONG - single value will break analysis
+return Score(value=CORRECT, answer=state.output.completion)
+```
+
+Metrics in `get_scorers_and_metrics()` are then defined **per named score value**:
+```python
+def get_scorers_and_metrics(self):
+    return [
+        (my_scorer(), {
+            "is_valid": [mean()],      # metric for "is_valid" score
+            "accuracy": [mean()],       # metric for "accuracy" score
+            "response_length": [mean()] # metric for "response_length" score
+        })
+    ]
+```
+
+**Analysis tools expect this structure.** Using single-value scores or mismatched metric keys will cause log parsing and analysis to fail.
+
 ### Evaluation Composition
 Each evaluation ties together its components:
 ```python

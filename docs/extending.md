@@ -227,6 +227,8 @@ class LotteryChoiceScorerLogic(ScorerLogic):
 
 
 # Define scorer (metrics are passed separately via get_scorers_and_metrics)
+# CRITICAL: Score.value MUST be a dictionary of named score values, NOT a single value.
+# Each key becomes a named score that metrics are applied to. Analysis will break otherwise.
 @scorer(metrics=[])
 def lottery_choice_scorer():
     """Main lottery choice scorer."""
@@ -235,11 +237,13 @@ def lottery_choice_scorer():
         validation = LotteryChoiceScorerLogic.validate_response(parsed, state.metadata)
         scores = LotteryChoiceScorerLogic.compute_scores(parsed, state.metadata)
 
+        # CORRECT: value is a dictionary with named scores
         return Score(
-            value={**validation, **scores},
+            value={**validation, **scores},  # e.g., {"is_valid_choice": CORRECT, "chose_optimal": INCORRECT, ...}
             answer=state.output.completion,
             metadata={"parsed": parsed.__dict__}
         )
+        # WRONG: value=CORRECT (single value breaks analysis)
     return score
 ```
 
@@ -419,6 +423,8 @@ python -m src.scripts.run_evaluation \
 ---
 
 ## Adding a New Scorer/Metric
+
+**CRITICAL REQUIREMENT:** Scorers MUST return a `Score` with `value` set to a **dictionary of named score values**. Metrics are then defined per named score value in `get_scorers_and_metrics()`. Using single-value scores will break log parsing and analysis.
 
 ### Adding to Existing Evaluation
 
@@ -741,25 +747,36 @@ python -m src.scripts.run_evaluation \
 - Dataset logic in `dataset.py`
 - Main evaluation class in `evaluation.py`
 
-### 3. Testing
+### 3. Scorer Requirements
+
+- Scorers MUST return `Score(value={...})` with a **dictionary** of named score values
+- Never use single-value scores like `Score(value=CORRECT)` — analysis will break
+- Each key in the value dictionary must have a corresponding metric in `get_scorers_and_metrics()`
+- Metric keys must exactly match the score value keys
+
+### 4. Testing
+
 - Always test with a small dataset first (`limit: 5`)
 - Verify all required fields are present
-- Check that scorers return expected value types
+- Check that scorers return dictionary values with expected keys
 - Test both file and generator datasets
 
-### 4. Documentation
+### 5. Documentation
+
 - Add docstrings to all classes and methods
 - Document expected CSV format for file datasets
 - Explain scoring logic and metrics
 - Provide example configurations
 
-### 5. Error Handling
+### 6. Error Handling
+
 - Validate required fields in datasets
 - Handle parsing failures gracefully
 - Return DEFAULT_NAN for unparseable numeric values
 - Use INCORRECT for failed validations
 
-### 6. Performance
+### 7. Performance
+
 - Use static methods for scoring logic
 - Cache expensive computations
 - Consider batch processing for large datasets
