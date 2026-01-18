@@ -132,6 +132,12 @@ def main():
         default={},
         help="Dataset parameter override (can be repeated)"
     )
+    parser.add_argument(
+        "--group_key",
+        type=str,
+        default=None,
+        help="Subset of dataset_params keys separated by '--' for grouping"
+    )
     #endregion
     args = parser.parse_args()
 
@@ -145,6 +151,7 @@ def main():
         temperature=args.temperature,
         max_connections=args.max_connections,
         dataset_params=args.dataset_params,
+        group_key=args.group_key,
         shuffle=args.shuffle,
         limit=args.limit,
         epochs=args.epochs,

@@ -136,7 +136,8 @@ logs/
 - Implements dataset registry pattern (DATASETS class variable)
 - Supports both file-based and generator-based datasets
 - Handles dataset loading with parameter overrides from config
-- Provides `record_to_sample()` abstract method for data transformation
+- Provides `_record_to_sample()` abstract method for data transformation (subclasses implement this)
+- Concrete `record_to_sample()` method handles standard post-processing (e.g., group_key metadata)
 
 **ScorerLogic** (`scorer_logic.py`)
 - Abstract pattern for stateless scoring logic

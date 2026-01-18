@@ -90,8 +90,8 @@ class LotteryChoiceDataset(BaseDataset):
             'lottery_b_low', 'lottery_b_low_prob'
         ]
 
-    def record_to_sample(self, record: dict) -> Sample:
-        """Convert record to Sample."""
+    def _record_to_sample(self, record: dict) -> Sample:
+        """Convert record to Sample (called by base class record_to_sample)."""
         prompt = self._format_prompt(record)
         return Sample(
             input=prompt,

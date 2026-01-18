@@ -33,13 +33,14 @@ evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit=2  # Set to empty string for no limit: limit=
+limit=10  # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
+group_key="prospect_ev--prospect_high_prob"
 # ============================================
 
 #region Run Experiment
@@ -49,7 +50,7 @@ for model in "${models[@]}"; do
     echo "Running: $model on $dataset"
 
     # Build command
-    cmd="python -m src.scripts.run_evaluation \
+    cmd="uv run python -m src.scripts.run_evaluation \
       --evaluation_type $evaluation_type \
       --model $model \
       --dataset $dataset \
@@ -57,7 +58,8 @@ for model in "${models[@]}"; do
       --max_connections $max_connections \
       --epochs $epochs \
       --log_dir $batch_dir \
-      --dataset_params '$dataset_params'"
+      --dataset_params '$dataset_params' \
+      --group_key '$group_key'"
 
     # Add limit if specified
     if [ -n "${limit:-}" ]; then

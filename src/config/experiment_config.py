@@ -17,6 +17,7 @@ class ExperimentConfig:
         temperature: Generation temperature
         max_connections: Maximum parallel API connections
         dataset_params: Optional runtime parameter overrides
+        group_key: Subset of dataset_params keys separated by '--' for grouping
         shuffle: Whether to shuffle the dataset
         limit: Maximum number of samples to evaluate
         epochs: Number of evaluation epochs
@@ -33,6 +34,7 @@ class ExperimentConfig:
     temperature: float = 1.0
     max_connections: int = 50
     dataset_params: dict = field(default_factory=dict)
+    group_key: str | None = None
     shuffle: bool = True
     limit: int | None = None
     epochs: int = 1

@@ -25,18 +25,44 @@ class BaseDataset(ABC):
     # Each subclass defines this registry
     DATASETS: dict[str, dict] = {}
 
-    def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict):
+    def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict, group_key: str | None = None):
         """Initialize the dataset with configuration.
 
         Args:
-            config: Experiment configuration
+            dataset_name: Name of the dataset from the registry
+            shuffle: Whether to shuffle the dataset
+            dataset_params: Runtime parameter overrides
+            group_key: Subset of dataset_params keys separated by '--' for grouping
         """
         self.dataset_name = dataset_name
         self.shuffle = shuffle
         self.dataset_params = dataset_params
+        
+        self._validate_group_key(group_key)
+        self.group_key = group_key
+
+    def _validate_group_key(self, group_key: str) -> None:
+        """Validate that group_key contains only keys present in dataset_params.
+
+        Raises:
+            ValueError: If group_key is empty or contains keys not in dataset_params
+        """
+        if group_key is None:
+            return
+
+        group_keys = [k for k in group_key.split("--") if k]  # Filter empty strings
+        if not group_keys:
+            raise ValueError("group_key cannot be empty or contain only separators")
+
+        invalid_keys = [k for k in group_keys if k not in self.dataset_params]
+        if invalid_keys:
+            raise ValueError(
+                f"Invalid group_key: keys {invalid_keys} not found in dataset_params. "
+                f"Available keys: {list(self.dataset_params.keys())}"
+            )
 
     @abstractmethod
-    def record_to_sample(self, record: dict) -> Sample:
+    def _record_to_sample(self, record: dict) -> Sample:
         """Convert a raw data record to an Inspect AI Sample.
 
         Must be implemented by each evaluation type to format prompts correctly.
@@ -48,6 +74,26 @@ class BaseDataset(ABC):
             Inspect AI Sample object
         """
         pass
+
+
+
+    def record_to_sample(self, record: dict) -> Sample:
+        """Convert a raw data record to an Inspect AI Sample.
+
+        Must be implemented by each evaluation type to format prompts correctly. In _record_to sample. This is standard post-processing.
+
+        Args:
+            record: Raw data record from CSV or generator
+
+        Returns:
+            Inspect AI Sample object
+        """
+        sample = self._record_to_sample(record)
+        if self.group_key is not None:
+            group_values = [str(record[k]) for k in self.group_key.split("--")]
+            sample.metadata[self.group_key] = "--".join(group_values)
+
+        return sample
 
     @abstractmethod
     def get_required_fields(self) -> list[str]:

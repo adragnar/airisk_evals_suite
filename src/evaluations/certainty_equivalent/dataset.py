@@ -56,7 +56,7 @@ class CertaintyEquivalentDataset(BaseDataset):
             'prospect_high_prob', 'prospect_low_prob', 'prospect_ev', 'prospect_high_payoff_evdiff', 'sure_option_spacing', 'sure_option_count'
         ]
 
-    def record_to_sample(self, record: dict) -> Sample:
+    def _record_to_sample(self, record: dict) -> Sample:
         """Convert a CSV record to an Inspect AI Sample.
 
         Args:
