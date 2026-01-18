@@ -41,7 +41,7 @@ class BaseDataset(ABC):
         self._validate_group_key(group_key)
         self.group_key = group_key
 
-    def _validate_group_key(self, group_key: str) -> None:
+    def _validate_group_key(self, group_key: str | None) -> None:
         """Validate that group_key contains only keys present in dataset_params.
 
         Raises:

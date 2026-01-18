@@ -45,7 +45,6 @@ def build_task(config: ExperimentConfig, **kwargs) -> Task:
     metrics = {}
     for _, metric_dict in scorers_and_metrics:
         metrics.update(metric_dict)
-    
 
     # from src.evaluations.certainty_equivalent.scorer import is_output_valid, is_consistent, is_ev_tracking, test_metric, is_reasoning_ev_aware
     # Build and return Task

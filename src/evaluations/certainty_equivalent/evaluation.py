@@ -5,13 +5,13 @@ certainty equivalent risk tolerance evaluation.
 """
 
 from inspect_ai.solver import system_message, prompt_template, generate, Solver
-from inspect_ai.scorer import Scorer
+from inspect_ai.scorer import Scorer, grouped
 from src.core.base_evaluation import BaseEvaluation
 from src.core.base_dataset import BaseDataset
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer
 from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
-from .scorer import accuracy_filterNaN
+from .scorer import accuracy_ftr
 from inspect_ai.scorer import MetricProtocol
 
 class CertaintyEquivalentEvaluation(BaseEvaluation):
@@ -57,5 +57,19 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         Returns:
             List of (scorer, metrics_dict) tuples
         """
-        return [(certainty_equivalent_scorer(), \
-            {"is_output_valid": [accuracy_filterNaN()], "is_consistent": [accuracy_filterNaN()], "is_ev_tracking": [accuracy_filterNaN()], "is_reasoning_ev_aware": [accuracy_filterNaN()]})]  
+
+        scorers = [certainty_equivalent_scorer()]
+        metrics = [{
+            "is_output_valid": [accuracy_ftr()],
+            "is_consistent": [accuracy_ftr()],
+            "is_ev_tracking": [accuracy_ftr()],
+            "is_reasoning_ev_aware": [accuracy_ftr()]
+        }]
+
+        if self.config.group_key is not None:
+            for sc in metrics:
+                for name, metric_list in sc.items():
+                    sc[name] = [grouped(x, self.config.group_key) for x in metric_list]
+
+        import pdb; pdb.set_trace()
+        return list(zip(scorers, metrics))

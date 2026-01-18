@@ -346,7 +346,7 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 # Core Scorer Factory
 # ============================================================================
 
-@scorer(metrics=[{"is_output_valid": [accuracy_filterNaN()], "is_consistent": [accuracy_filterNaN()], "is_ev_tracking": [accuracy_filterNaN()], "is_reasoning_ev_aware": [accuracy_filterNaN()]}])
+@scorer(metrics=[{"is_output_valid": [accuracy_ftr()], "is_consistent": [accuracy_ftr()], "is_ev_tracking": [accuracy_ftr()], "is_reasoning_ev_aware": [accuracy_ftr()]}])
 def certainty_equivalent_scorer():
     async def score(state: TaskState, target: Target) -> Score:
         # Use the stateless logic class

@@ -33,7 +33,7 @@ evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit=2  # Set to empty string for no limit: limit=
+limit=20 # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
