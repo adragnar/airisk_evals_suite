@@ -71,5 +71,4 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
                 for name, metric_list in sc.items():
                     sc[name] = [grouped(x, self.config.group_key) for x in metric_list]
 
-        import pdb; pdb.set_trace()
         return list(zip(scorers, metrics))

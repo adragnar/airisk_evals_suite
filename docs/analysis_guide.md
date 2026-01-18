@@ -4,43 +4,36 @@ All data processing functions are in `src/utils/load_inspect_log.py`.
 
 ## Functions
 
-| Function | Use Case |
-|----------|----------|
-| `prepare_data_ungrouped_metrics(log)` | Logs with only ungrouped metrics |
-| `prepare_data_grouped_metrics(log)` | Logs with grouped (or mixed) metrics |
-| `aggregate_ungrouped_metrics_df(df)` | Convert grouped DataFrame to flat format |
+| Function                             | Use Case                                                           |
+|--------------------------------------|--------------------------------------------------------------------|
+| `prepare_data(log)`                  | Extract metrics from any log (grouped or ungrouped)                |
+| `aggregate_ungrouped_metrics_df(df)` | Convert DataFrame to flat format (filters to `group_value == "all"`) |
 
-## Output Formats
+## Output Format
 
-**Ungrouped metrics:** Flat DataFrame with one column per arg + one column per metric.
-
-**Grouped metrics:** Multi-level DataFrame:
+`prepare_data` returns a multi-level DataFrame:
 - Level 1 (`args`): All task arguments
-- Level 2 (`results`): `scorer_name`, `metric_name`, `metric_value`, `group_key`, `group_value`
+- Level 2 (`results`): `scorer_name`, `score_type`, `score_value`, `metric_name`, `group_value`
+
+For ungrouped metrics, `group_value` is set to `"all"`. For grouped metrics, `group_value` contains the actual group value.
 
 ## Assumptions
 
 1. All relevant arguments are passed to the Task Builder as kwargs
 2. No two metrics from different scorers share the same name
-3. For grouped metrics, `group_key` and `group_value` are `None` for ungrouped metrics
-4. `"all"` is always a valid group value (enforced by Inspect AI) — required for `aggregate_ungrouped_metrics_df`
+3. `"all"` is the `group_value` for ungrouped metrics — required for `aggregate_ungrouped_metrics_df`
 
 ## Example Usage
 
 ```python
-from inspect_ai.log import list_eval_logs, read_eval_log
-from src.utils.load_inspect_log import (
-    prepare_data_ungrouped_metrics,
-    prepare_data_grouped_metrics,
-    aggregate_ungrouped_metrics_df
-)
+from inspect_ai.log import read_eval_log
+from src.utils.load_inspect_log import prepare_data, aggregate_ungrouped_metrics_df
 
 log = read_eval_log("path/to/log.json")
 
-# For ungrouped metrics
-df = prepare_data_ungrouped_metrics(log)
+# Parse log (works for both grouped and ungrouped metrics)
+df = prepare_data(log)
 
-# For grouped metrics
-df = prepare_data_grouped_metrics(log)
-df_flat = aggregate_ungrouped_metrics_df(df)  # Filter to "all" group only
+# Convert to flat format (one row with args + metric columns)
+df_flat = aggregate_ungrouped_metrics_df(df)
 ```

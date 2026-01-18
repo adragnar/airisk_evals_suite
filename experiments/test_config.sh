@@ -33,7 +33,7 @@ evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit=20 # Set to empty string for no limit: limit=
+limit=2 # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
@@ -50,24 +50,26 @@ for model in "${models[@]}"; do
     echo "Running: $model on $dataset"
 
     # Build command
-    cmd="uv run python -m src.scripts.run_evaluation \
-      --evaluation_type $evaluation_type \
-      --model $model \
-      --dataset $dataset \
-      --temperature $temperature \
-      --max_connections $max_connections \
-      --epochs $epochs \
-      --log_dir $batch_dir \
-      --dataset_params '$dataset_params' \
-      --group_key '$group_key'"
+    cmd=(
+      uv run python -m src.scripts.run_evaluation
+      --evaluation_type "$evaluation_type"
+      --model "$model"
+      --dataset "$dataset"
+      --temperature "$temperature"
+      --max_connections "$max_connections"
+      --epochs "$epochs"
+      --log_dir "$batch_dir"
+      --dataset_params "$dataset_params"
+      --group_key "$group_key"
+    )
 
     # Add limit if specified
-    if [ -n "${limit:-}" ]; then
-      cmd="$cmd --limit $limit"
+    if [[ -n "${limit:-}" ]]; then
+      cmd+=(--limit "$limit")
     fi
 
     # Execute
-    eval $cmd
+    "${cmd[@]}"
   done
 done
 
