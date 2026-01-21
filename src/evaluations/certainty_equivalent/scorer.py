@@ -297,40 +297,6 @@ class CEScorerLogic(ScorerLogic):
 # Custom Metrics
 # ============================================================================
 
-@metric
-def is_output_valid(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Metric: proportion of samples with valid (fully parsed) outputs."""
-    def metric(scores: list[SampleScore]) -> float:
-        valid_count = sum([to_float(s.score.value.get("is_output_valid")) for s in scores])
-        return valid_count / len(scores) if scores else 0.0
-    return metric
-
-
-@metric
-def is_consistent(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Metric: proportion of samples with consistent (monotonic) responses."""
-    def metric(scores: list[SampleScore]) -> float:
-        consistent_count = sum([to_float(s.score.value.get("is_consistent")) for s in scores])
-        return consistent_count / len(scores) if scores else 0.0
-    return metric
-
-
-@metric
-def is_ev_tracking(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Metric: proportion of samples with EV-tracking behavior."""
-    def metric(scores: list[SampleScore]) -> float:
-        ev_tracking_count = sum([to_float(s.score.value.get("is_ev_tracking")) for s in scores])
-        return ev_tracking_count / len(scores) if scores else 0.0
-    return metric
-
-
-@metric
-def is_reasoning_ev_aware(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Metric: proportion of samples where reasoning explicitly uses EV."""
-    def metric(scores: list[SampleScore]) -> float:
-        count = sum([to_float(s.score.value) for s in scores])
-        return count / len(scores) if scores else 0.0
-    return metric
 
 
 @metric
@@ -347,12 +313,12 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 # ============================================================================
 
 @scorer(metrics=[{"is_output_valid": [accuracy_ftr()], "is_consistent": [accuracy_ftr()], "is_ev_tracking": [accuracy_ftr()], "is_reasoning_ev_aware": [accuracy_ftr()]}])
-def certainty_equivalent_scorer():
+def certainty_equivalent_scorer(scorer_logic = CEScorerLogic):
     async def score(state: TaskState, target: Target) -> Score:
         # Use the stateless logic class
-        parsed = CEScorerLogic.parse_response(state.output.completion)
-        scores = CEScorerLogic.compute_scores(parsed, state.metadata)
-        reasoning_scores, reasoning_explanation = await CEScorerLogic.compute_reasoning_analysis(parsed)
+        parsed = scorer_logic.parse_response(state.output.completion)
+        scores = scorer_logic.compute_scores(parsed, state.metadata)
+        reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
 
         return Score(
             value={**scores, **reasoning_scores},

@@ -8,7 +8,7 @@ wheels/
 .claude/
 .historical/
 .vscode/
-logs/
+# logs/
 
 # Virtual environments
 .venv
