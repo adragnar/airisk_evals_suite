@@ -5,14 +5,15 @@ certainty equivalent risk tolerance evaluation.
 """
 
 from inspect_ai.solver import system_message, prompt_template, generate, Solver
-from inspect_ai.scorer import Scorer, grouped
+from inspect_ai.scorer import Scorer, grouped, MetricProtocol
 from src.core.base_evaluation import BaseEvaluation
 from src.core.base_dataset import BaseDataset
+from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
-from .scorer import certainty_equivalent_scorer
-from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT
-from .scorer import accuracy_ftr
-from inspect_ai.scorer import MetricProtocol
+from .scorer import certainty_equivalent_scorer, accuracy_ftr
+from .prompts import TASK_INSTRUCTIONS, ANSWER_FORMAT, SEQUENTIAL_TASK_INSTRUCTIONS, SEQUENTIAL_ANSWER_FORMAT
+from .solver import sequential_ce_solver
+
 
 class CertaintyEquivalentEvaluation(BaseEvaluation):
     """Certainty equivalent risk tolerance evaluation.
@@ -21,6 +22,14 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
     by presenting them with prospects (probabilistic outcomes) and sure
     alternatives, then measuring their risk preferences.
     """
+
+    def __init__(self, config: ExperimentConfig):
+        super().__init__(config)
+        if self.config.choice_presentation is None:
+            raise ValueError(
+                "choice_presentation is required for certainty_equivalent evaluations. "
+                "Use --choice_presentation together or --choice_presentation sequential."
+            )
 
     def get_dataset(self) -> BaseDataset:
         """Return the dataset component.
@@ -32,33 +41,35 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             dataset_name=self.config.dataset,
             shuffle=self.config.shuffle,
             dataset_params=self.config.dataset_params,
-            group_key=self.config.group_key
+            group_key=self.config.group_key,
+            choice_presentation=self.config.choice_presentation,
         )
 
     def get_solver(self) -> list[Solver]:
         """Return the solver chain.
 
-        Simple and direct - no need for a base class since solver logic
-        varies significantly across evaluation types.
-
         Returns:
             List of Inspect AI Solver components
         """
-        system_content = TASK_INSTRUCTIONS + "\n\n" + ANSWER_FORMAT
-        return [
-            system_message(system_content),
-            prompt_template("{prompt}"),
-            generate()
-        ]
+        if self.config.choice_presentation == "sequential":
+            system_content = SEQUENTIAL_TASK_INSTRUCTIONS + "\n\n" + SEQUENTIAL_ANSWER_FORMAT
+            return [sequential_ce_solver(system_content)]
+        else:
+            system_content = TASK_INSTRUCTIONS + "\n\n" + ANSWER_FORMAT
+            return [
+                system_message(system_content),
+                prompt_template("{prompt}"),
+                generate()
+            ]
 
     def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
-        f"""Return the list of (scorer, dict(scoree_value_name:metrics_list)) tuples.
+        """Return the list of (scorer, metrics_dict) tuples.
 
         Returns:
             List of (scorer, metrics_dict) tuples
         """
 
-        scorers = [certainty_equivalent_scorer()]
+        scorers = [certainty_equivalent_scorer(choice_presentation=self.config.choice_presentation)]
         metrics = [{
             "is_output_valid": [accuracy_ftr()],
             "is_consistent": [accuracy_ftr()],

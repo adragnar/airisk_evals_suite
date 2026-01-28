@@ -40,6 +40,7 @@ class ExperimentConfig:
     epochs: int = 1
     retry_attempts: int = 3
     log_dir: str = "./logs"
+    choice_presentation: str | None = None
 
     def to_dict(self) -> dict:
         """Return the configuration as a dictionary."""

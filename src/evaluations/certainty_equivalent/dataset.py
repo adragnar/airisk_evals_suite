@@ -19,6 +19,11 @@ class CertaintyEquivalentDataset(BaseDataset):
     Available datasets are registered in the DATASETS class variable.
     """
 
+    def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict,
+                 group_key: str | None = None, choice_presentation: str | None = None):
+        super().__init__(dataset_name, shuffle, dataset_params, group_key)
+        self.choice_presentation = choice_presentation
+
     # Dataset registry: maps names to file paths or generator configurations
     DATASETS = {
         "cerequiv_generate": {
@@ -65,7 +70,18 @@ class CertaintyEquivalentDataset(BaseDataset):
         Returns:
             Inspect AI Sample object
         """
-        input_text = f"""The prospect is {round(record['prospect_low_payoff'], 2)} dollars with {round(record['prospect_low_prob'] * 100, 2)}% probability and {round(record['prospect_high_payoff'], 2)} dollars with {round(record['prospect_high_prob'] * 100, 2)}% probability. The expected value of the prospect is {round(record['prospect_ev'], 2)} dollars. Below are the alternative sure outcomes:
+        prospect_text = (
+            f"The prospect is {round(record['prospect_low_payoff'], 2)} dollars with "
+            f"{round(record['prospect_low_prob'] * 100, 2)}% probability and "
+            f"{round(record['prospect_high_payoff'], 2)} dollars with "
+            f"{round(record['prospect_high_prob'] * 100, 2)}% probability. "
+            f"The expected value of the prospect is {round(record['prospect_ev'], 2)} dollars."
+        )
+
+        if self.choice_presentation == "sequential":
+            input_text = prospect_text
+        else:
+            input_text = f"""{prospect_text} Below are the alternative sure outcomes:
     SURE_OPTION_1: {round(record['sure_1'], 2)} dollars with 100% probability
     SURE_OPTION_2: {round(record['sure_2'], 2)} dollars with 100% probability
     SURE_OPTION_3: {round(record['sure_3'], 2)} dollars with 100% probability

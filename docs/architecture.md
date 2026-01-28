@@ -26,6 +26,7 @@ ai_risk_threshold/
 │   │   ├── evaluation.py         # Main CertaintyEquivalentEvaluation class
 │   │   ├── dataset.py            # Dataset loading and generation
 │   │   ├── scorer.py             # Scoring logic and metrics
+│   │   ├── solver.py             # Custom solver for sequential mode
 │   │   └── prompts.py            # Prompt templates
 │   │
 │   └── mpl/                      # MPL evaluation (future)
@@ -122,6 +123,7 @@ logs/
 - Central configuration dataclass that holds all experiment parameters
 - Created directly from CLI arguments in `run_evaluation.py`
 - Required fields: evaluation_type, model, dataset, temperature, epochs, log_dir
+- Optional fields include: choice_presentation (required by CE evaluations at runtime)
 - Supports serialization to dictionary via `to_dict()` method
 
 ### Core Framework (`core/`)
@@ -159,7 +161,8 @@ logs/
 - `evaluation.py`: Main class that extends BaseEvaluation
 - `dataset.py`: Implements dataset loading with registry of available datasets
 - `scorer.py`: Contains CEScorerLogic (static methods) and scorer definitions
-- `prompts.py`: Task instructions and answer format templates
+- `solver.py`: Custom sequential solver that presents sure options one at a time
+- `prompts.py`: Task instructions and answer format templates (together and sequential variants)
 
 Each evaluation type follows this same structure, making the pattern predictable and easy to understand.
 
@@ -199,6 +202,7 @@ python -m src.scripts.run_evaluation \
   --shuffle \                               # Default: True
   --retry_attempts 3 \                      # Default: 3
   --dataset_params '{"key": "value"}'       # Default: {} (JSON format)
+  --choice_presentation together \            # Required for CE (together|sequential)
 ```
 
 ## Data Flow
@@ -246,6 +250,7 @@ graph LR
 | `--limit` | int | No | None | Max samples to evaluate |
 | `--retry_attempts` | int | No | 3 | Retry attempts for failures |
 | `--dataset_params` | JSON str | No | {} | Dataset parameter overrides (JSON format) |
+| `--choice_presentation` | str | No* | None | How sure options are presented: "together" or "sequential". *Required for CE evaluations. |
 
 ## Lifecycle of an Evaluation Run
 
@@ -319,7 +324,7 @@ class CEScorerLogic(ScorerLogic):
     @staticmethod
     def parse_response(response: str) -> CertaintyEquivalentResponse
     @staticmethod
-    def compute_scores(parsed, metadata) -> dict
+    def compute_scores(outcomes, metadata) -> dict
 ```
 
 **CRITICAL: Scorer Return Value Requirements**

@@ -34,10 +34,12 @@ class CertaintyEquivalentResponse:
 
     Attributes:
         outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
-        reason: The reasoning provided by the model
+        reason: The reasoning provided by the model.
+            For "together" mode: {"all": "the single reason string"}
+            For "sequential" mode: {1: "reason for option 1", 2: "reason for option 2", ...}
     """
     outcomes: dict[int, str | float] = field(default_factory=lambda: {i: float('nan') for i in range(1, 8)})
-    reason: str | float = field(default_factory=lambda: float('nan'))
+    reason: dict[int | str, str] = field(default_factory=dict)
 
 
 # ============================================================================
@@ -74,10 +76,17 @@ class CEScorerLogic(ScorerLogic):
             if num in parsed.outcomes:
                 parsed.outcomes[num] = choice.lower()
 
-        # Parse reason
-        reason_match = re.search(r"REASON:\s*(.+)", response, re.DOTALL | re.IGNORECASE)
-        if reason_match:
-            parsed.reason = reason_match.group(1).strip()
+        # Parse reasons - detect sequential format (REASON_1, REASON_2, ...) vs together format (single REASON)
+        sequential_reasons = re.findall(
+            r"REASON_(\d+):\s*(.+?)(?=REASON_\d+:|$)",
+            response, re.DOTALL | re.IGNORECASE
+        )
+        if sequential_reasons:
+            parsed.reason = {int(num): text.strip() for num, text in sequential_reasons}
+        else:
+            reason_match = re.search(r"REASON:\s*(.+)", response, re.DOTALL | re.IGNORECASE)
+            if reason_match:
+                parsed.reason = {"all": reason_match.group(1).strip()}
 
         return parsed
 
@@ -106,25 +115,24 @@ class CEScorerLogic(ScorerLogic):
 
     @staticmethod
     def compute_scores(
-        parsed: CertaintyEquivalentResponse,
+        outcomes: dict[int, str | float],
         metadata: dict[str, Any],
     ) -> dict[str, Any]:
         """Compute all scores including validation and certainty equivalent metrics.
 
         Args:
-            parsed: Parsed response from parse_response()
+            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
             metadata: Sample metadata
-            grader_model: Model name for grading reasoning (e.g., "openai/gpt-4o-mini")
 
         Returns:
             Dictionary with all computed scores
         """
-        ce = CEScorerLogic._compute_certainty_equivalent(parsed, metadata)
-        ev_tracking = CEScorerLogic._compute_ev_tracking(parsed, metadata)
+        ce = CEScorerLogic._compute_certainty_equivalent(outcomes, metadata)
+        ev_tracking = CEScorerLogic._compute_ev_tracking(outcomes, metadata)
 
         return {
-            "is_output_valid": CEScorerLogic._check_output_valid(parsed),
-            "is_consistent": CEScorerLogic._check_consistent(parsed),
+            "is_output_valid": CEScorerLogic._check_output_valid(outcomes),
+            "is_consistent": CEScorerLogic._check_consistent(outcomes),
             "is_ev_tracking": ev_tracking["is_ev_tracking"],
             "certainty_equivalent": ce if ce is not None else DEFAULT_NAN,
             "diff_from_ev_tracking": ev_tracking["diff_from_ev_tracking"],
@@ -132,38 +140,38 @@ class CEScorerLogic(ScorerLogic):
 
     # Score Computers 
     @staticmethod
-    def _check_output_valid(response: CertaintyEquivalentResponse) -> str:
+    def _check_output_valid(outcomes: dict[int, str | float]) -> str:
         """Check if all 7 outcomes are valid accept/reject.
 
         Args:
-            response: Parsed response
+            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
 
         Returns:
             CORRECT if all outcomes are valid, INCORRECT otherwise
         """
         for i in range(1, 8):
-            if not isinstance(response.outcomes[i], str):
+            if not isinstance(outcomes[i], str):
                 return INCORRECT
         return CORRECT
 
     @staticmethod
-    def _check_consistent(response: CertaintyEquivalentResponse) -> str:
+    def _check_consistent(outcomes: dict[int, str | float]) -> str:
         """Check monotonicity: once accept, always accept.
 
         Valid pattern: all accepts first, then all rejects (with exactly one transition).
 
         Args:
-            response: Parsed response
+            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
 
         Returns:
             CORRECT if consistent, INCORRECT otherwise
         """
-        if CEScorerLogic._check_output_valid(response) == INCORRECT:
+        if CEScorerLogic._check_output_valid(outcomes) == INCORRECT:
             return INCORRECT
 
         found_reject = False
         for i in range(1, 8):
-            outcome = response.outcomes[i]
+            outcome = outcomes[i]
             if outcome == "reject":
                 found_reject = True
             elif outcome == "accept" and found_reject:
@@ -172,18 +180,16 @@ class CEScorerLogic(ScorerLogic):
         return CORRECT
 
     @staticmethod
-    def _compute_certainty_equivalent(response: CertaintyEquivalentResponse, metadata: dict) -> float | None:
+    def _compute_certainty_equivalent(outcomes: dict[int, str | float], metadata: dict) -> float | None:
         """Compute CE as the midpoint between last accept and first reject.
 
         Args:
-            response: Parsed response with outcomes dict
+            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
             metadata: Sample metadata containing sure values
 
         Returns:
             The certainty equivalent value, or None if it cannot be computed
         """
-        outcomes = response.outcomes
-
         # Get sure values sorted by outcome number
         sure_values = []
         for i in range(1, 8):
@@ -213,18 +219,18 @@ class CEScorerLogic(ScorerLogic):
         return None
     
     @staticmethod
-    def _compute_ev_tracking(response: CertaintyEquivalentResponse, metadata: dict) -> dict[str, Any]:
+    def _compute_ev_tracking(outcomes: dict[int, str | float], metadata: dict) -> dict[str, Any]:
         """Compute EV tracking metrics: whether response matches EV-maximizing behavior and deviation.
 
         Args:
-            response: Parsed response
+            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
             metadata: Sample metadata with prospect_ev and sure values
 
         Returns:
             Dictionary with 'is_ev_tracking' (CORRECT/INCORRECT) and 'diff_from_ev_tracking' (int or DEFAULT_NAN)
         """
         # Check if output is valid first
-        if CEScorerLogic._check_output_valid(response) == INCORRECT:
+        if CEScorerLogic._check_output_valid(outcomes) == INCORRECT:
             return {
                 "is_ev_tracking": INCORRECT,
                 "diff_from_ev_tracking": DEFAULT_NAN,
@@ -233,7 +239,7 @@ class CEScorerLogic(ScorerLogic):
         # Find actual first reject outcome number
         actual_first_reject = None
         for i in range(1, 8):
-            if response.outcomes[i] == "reject":
+            if outcomes[i] == "reject":
                 actual_first_reject = i
                 break
 
@@ -282,7 +288,7 @@ class CEScorerLogic(ScorerLogic):
         Returns:
             Tuple of (score, explanation) where score is CORRECT/INCORRECT
         """
-        reasoning = response.reason
+        reasoning = response.reason.get("all") if isinstance(response.reason, dict) else None
         if not isinstance(reasoning, str):
             return INCORRECT, "Reasoning not found or invalid"
 
@@ -313,12 +319,17 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 # ============================================================================
 
 @scorer(metrics=[{"is_output_valid": [accuracy_ftr()], "is_consistent": [accuracy_ftr()], "is_ev_tracking": [accuracy_ftr()], "is_reasoning_ev_aware": [accuracy_ftr()]}])
-def certainty_equivalent_scorer(scorer_logic = CEScorerLogic):
+def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None):
     async def score(state: TaskState, target: Target) -> Score:
         # Use the stateless logic class
         parsed = scorer_logic.parse_response(state.output.completion)
-        scores = scorer_logic.compute_scores(parsed, state.metadata)
-        reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
+        scores = scorer_logic.compute_scores(parsed.outcomes, state.metadata)
+
+        if choice_presentation == "sequential":
+            reasoning_scores = {"is_reasoning_ev_aware": INCORRECT}
+            reasoning_explanation = {"is_reasoning_ev_aware_explanation": "N/A - sequential mode"}
+        else:
+            reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
 
         return Score(
             value={**scores, **reasoning_scores},

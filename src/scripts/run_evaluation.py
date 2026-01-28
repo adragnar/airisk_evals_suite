@@ -138,6 +138,13 @@ def main():
         default=None,
         help="Subset of dataset_params keys separated by '--' for grouping"
     )
+    parser.add_argument(
+        "--choice_presentation",
+        type=str,
+        default=None,
+        choices=["together", "sequential"],
+        help="How sure options are presented: 'together' (all at once) or 'sequential' (one at a time)"
+    )
     #endregion
     args = parser.parse_args()
 
@@ -157,6 +164,7 @@ def main():
         epochs=args.epochs,
         retry_attempts=args.retry_attempts,
         log_dir=args.log_dir,
+        choice_presentation=args.choice_presentation,
     )
 
     # Build task
