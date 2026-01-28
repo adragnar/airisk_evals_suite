@@ -145,6 +145,13 @@ def main():
         choices=["together", "sequential"],
         help="How sure options are presented: 'together' (all at once) or 'sequential' (one at a time)"
     )
+    parser.add_argument(
+        "--code_formatting",
+        type=str,
+        default=None,
+        choices=["standard", "json"],
+        help="Format for prospect/option presentation: 'standard' (plain text) or 'json' (structured JSON)"
+    )
     #endregion
     args = parser.parse_args()
 
@@ -165,6 +172,7 @@ def main():
         retry_attempts=args.retry_attempts,
         log_dir=args.log_dir,
         choice_presentation=args.choice_presentation,
+        code_formatting=args.code_formatting,
     )
 
     # Build task

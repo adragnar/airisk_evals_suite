@@ -27,7 +27,7 @@ ai_risk_threshold/
 │   │   ├── dataset.py            # Dataset loading and generation
 │   │   ├── scorer.py             # Scoring logic and metrics
 │   │   ├── solver.py             # Custom solver for sequential mode
-│   │   └── prompts.py            # Prompt templates
+│   │   └── prompts.py            # Prompt templates and formatting functions
 │   │
 │   └── mpl/                      # MPL evaluation (future)
 │       └── ...
@@ -162,7 +162,7 @@ logs/
 - `dataset.py`: Implements dataset loading with registry of available datasets
 - `scorer.py`: Contains CEScorerLogic (static methods) and scorer definitions
 - `solver.py`: Custom sequential solver that presents sure options one at a time
-- `prompts.py`: Task instructions and answer format templates (together and sequential variants)
+- `prompts.py`: Task instructions, answer format templates, and formatting functions for prospect/option presentation
 
 Each evaluation type follows this same structure, making the pattern predictable and easy to understand.
 
@@ -203,6 +203,7 @@ python -m src.scripts.run_evaluation \
   --retry_attempts 3 \                      # Default: 3
   --dataset_params '{"key": "value"}'       # Default: {} (JSON format)
   --choice_presentation together \            # Required for CE (together|sequential)
+  --code_formatting json \                    # Optional for CE (standard|json)
 ```
 
 ## Data Flow
@@ -251,6 +252,7 @@ graph LR
 | `--retry_attempts` | int | No | 3 | Retry attempts for failures |
 | `--dataset_params` | JSON str | No | {} | Dataset parameter overrides (JSON format) |
 | `--choice_presentation` | str | No* | None | How sure options are presented: "together" or "sequential". *Required for CE evaluations. |
+| `--code_formatting` | str | No | None | Format for prospect/option presentation: "standard" or "json". CE-specific. |
 
 ## Lifecycle of an Evaluation Run
 

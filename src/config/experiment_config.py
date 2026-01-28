@@ -23,6 +23,8 @@ class ExperimentConfig:
         epochs: Number of evaluation epochs
         retry_attempts: Number of retry attempts for failed samples
         log_dir: Directory for evaluation logs
+        choice_presentation: How sure options are presented ("together" or "sequential")
+        code_formatting: Format for prospect/option presentation ("standard", "json", or None)
     """
 
     # Required fields (no defaults)
@@ -41,6 +43,7 @@ class ExperimentConfig:
     retry_attempts: int = 3
     log_dir: str = "./logs"
     choice_presentation: str | None = None
+    code_formatting: str | None = None
 
     def to_dict(self) -> dict:
         """Return the configuration as a dictionary."""

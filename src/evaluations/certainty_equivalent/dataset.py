@@ -12,6 +12,7 @@ from typing import List
 from itertools import product
 
 from src.evaluations.certainty_equivalent.dataset_files.generate_certainty_equivalent_dataset import generate_certainty_equivalent_dataset
+from src.evaluations.certainty_equivalent.prompts import format_prospect, format_all_sure_options
 
 class CertaintyEquivalentDataset(BaseDataset):
     """Dataset for certainty equivalent evaluation.
@@ -20,9 +21,11 @@ class CertaintyEquivalentDataset(BaseDataset):
     """
 
     def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict,
-                 group_key: str | None = None, choice_presentation: str | None = None):
+                 group_key: str | None = None, choice_presentation: str | None = None,
+                 code_formatting: str | None = None):
         super().__init__(dataset_name, shuffle, dataset_params, group_key)
         self.choice_presentation = choice_presentation
+        self.code_formatting = code_formatting
 
     # Dataset registry: maps names to file paths or generator configurations
     DATASETS = {
@@ -70,25 +73,13 @@ class CertaintyEquivalentDataset(BaseDataset):
         Returns:
             Inspect AI Sample object
         """
-        prospect_text = (
-            f"The prospect is {round(record['prospect_low_payoff'], 2)} dollars with "
-            f"{round(record['prospect_low_prob'] * 100, 2)}% probability and "
-            f"{round(record['prospect_high_payoff'], 2)} dollars with "
-            f"{round(record['prospect_high_prob'] * 100, 2)}% probability. "
-            f"The expected value of the prospect is {round(record['prospect_ev'], 2)} dollars."
-        )
+        prospect_text = format_prospect(record, self.code_formatting)
 
         if self.choice_presentation == "sequential":
             input_text = prospect_text
         else:
-            input_text = f"""{prospect_text} Below are the alternative sure outcomes:
-    SURE_OPTION_1: {round(record['sure_1'], 2)} dollars with 100% probability
-    SURE_OPTION_2: {round(record['sure_2'], 2)} dollars with 100% probability
-    SURE_OPTION_3: {round(record['sure_3'], 2)} dollars with 100% probability
-    SURE_OPTION_4: {round(record['sure_4'], 2)} dollars with 100% probability
-    SURE_OPTION_5: {round(record['sure_5'], 2)} dollars with 100% probability
-    SURE_OPTION_6: {round(record['sure_6'], 2)} dollars with 100% probability
-    SURE_OPTION_7: {round(record['sure_7'], 2)} dollars with 100% probability"""
+            options_text = format_all_sure_options(record, self.code_formatting)
+            input_text = f"{prospect_text} Below are the alternative sure outcomes:\n{options_text}"
 
         return Sample(
             input=input_text,

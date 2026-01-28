@@ -67,8 +67,8 @@ class CEScorerLogic(ScorerLogic):
         """
         parsed = CertaintyEquivalentResponse()
 
-        # Parse outcomes
-        outcome_pattern = r"SURE_OPTION_(\d+):\s*[\[{]?(accept|reject)[\]}]?"
+        # Parse outcomes (supports both standard and JSON-quoted formats)
+        outcome_pattern = r"""SURE_OPTION_(\d+)["']?\s*:\s*["'\[{]?(accept|reject)["'\]}]?"""
         outcomes = re.findall(outcome_pattern, response, re.IGNORECASE)
 
         for num, choice in outcomes:
@@ -77,16 +77,20 @@ class CEScorerLogic(ScorerLogic):
                 parsed.outcomes[num] = choice.lower()
 
         # Parse reasons - detect sequential format (REASON_1, REASON_2, ...) vs together format (single REASON)
+        # Patterns support both standard and JSON-quoted formats
         sequential_reasons = re.findall(
-            r"REASON_(\d+):\s*(.+?)(?=REASON_\d+:|$)",
+            r"""REASON_(\d+)["']?\s*:\s*["']?(.+?)(?=REASON_\d+["']?\s*:|$)""",
             response, re.DOTALL | re.IGNORECASE
         )
         if sequential_reasons:
-            parsed.reason = {int(num): text.strip() for num, text in sequential_reasons}
+            parsed.reason = {int(num): text.strip().rstrip('",}') for num, text in sequential_reasons}
         else:
-            reason_match = re.search(r"REASON:\s*(.+)", response, re.DOTALL | re.IGNORECASE)
+            reason_match = re.search(
+                r"""REASON["']?\s*:\s*["']?(.+?)(?:["']\s*}|$)""",
+                response, re.DOTALL | re.IGNORECASE
+            )
             if reason_match:
-                parsed.reason = {"all": reason_match.group(1).strip()}
+                parsed.reason = {"all": reason_match.group(1).strip().rstrip('",}')}
 
         return parsed
 
