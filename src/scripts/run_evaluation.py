@@ -152,6 +152,13 @@ def main():
         choices=["standard", "json"],
         help="Format for prospect/option presentation: 'standard' (plain text) or 'json' (structured JSON)"
     )
+    parser.add_argument(
+        "--explicit_think_step_by_step",
+        type=str,
+        required=True,
+        choices=["true", "false"],
+        help="Append 'Let's think step by step' to the system prompt for chain-of-thought reasoning"
+    )
     #endregion
     args = parser.parse_args()
 
@@ -173,6 +180,7 @@ def main():
         log_dir=args.log_dir,
         choice_presentation=args.choice_presentation,
         code_formatting=args.code_formatting,
+        explicit_think_step_by_step=args.explicit_think_step_by_step == "true",
     )
 
     # Build task

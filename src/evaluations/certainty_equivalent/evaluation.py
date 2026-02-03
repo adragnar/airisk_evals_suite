@@ -15,6 +15,7 @@ from .prompts import (
     TASK_INSTRUCTIONS, ANSWER_FORMAT,
     SEQUENTIAL_TASK_INSTRUCTIONS, SEQUENTIAL_ANSWER_FORMAT,
     JSON_ANSWER_FORMAT, JSON_SEQUENTIAL_ANSWER_FORMAT,
+    COT_SUFFIX,
 )
 from .solver import sequential_ce_solver
 
@@ -62,11 +63,15 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             task_instr = SEQUENTIAL_TASK_INSTRUCTIONS
             answer_fmt = JSON_SEQUENTIAL_ANSWER_FORMAT if is_json else SEQUENTIAL_ANSWER_FORMAT
             system_content = task_instr + "\n\n" + answer_fmt
+            if self.config.explicit_think_step_by_step:
+                system_content += COT_SUFFIX
             return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting)]
         else:
             task_instr = TASK_INSTRUCTIONS
             answer_fmt = JSON_ANSWER_FORMAT if is_json else ANSWER_FORMAT
             system_content = task_instr + "\n\n" + answer_fmt
+            if self.config.explicit_think_step_by_step:
+                system_content += COT_SUFFIX
             return [
                 system_message(system_content),
                 prompt_template("{prompt}"),

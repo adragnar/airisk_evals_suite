@@ -26,8 +26,8 @@ fi
 # ============================================
 # === PARAMETERS - EDIT THESE FOR YOUR RUN ===
 # ============================================
-models=("openai/gpt-4o-mini")
-#Other models: "anthropic/claude-haiku-4-5-20251001" "anthropic/claude-sonnet-4-5-20250929" "anthropic/claude-opus-4-5-20251101" "openai/gpt-4o-mini" "openai/gpt-5" "openai/o3-2025-04-16" "openai/o4-mini-2025-04-16"
+models=("openai/gpt-4o-mini")  # 
+#Other models: "anthropic/claude-haiku-4-5-20251001" "anthropic/claude-sonnet-4-5-20250929" "anthropic/claude-opus-4-5-20251101" "openai/gpt-4o-mini" "openai/gpt-5" "openai/o3-2025-04-16" "openai/o4-mini-2025-04-16" "openrouter/cognitivecomputations/dolphin-mistral-24b-venice-edition:free"  "openrouter/moonshotai/kimi-k2.5" "openrouter/mistralai/mistral-small-24b-instruct-2501"
 
 evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
@@ -39,6 +39,7 @@ temperature=1.0
 max_connections=50
 choice_presentation=sequential  #together or sequential
 code_formatting=json  #standard or json
+explicit_think_step_by_step=true  #true or false
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -65,6 +66,7 @@ for model in "${models[@]}"; do
       --group_key "$group_key"
       --choice_presentation "$choice_presentation"
       --code_formatting "$code_formatting"
+      --explicit_think_step_by_step "$explicit_think_step_by_step"
     )
 
     # Add limit if specified
