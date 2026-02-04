@@ -133,8 +133,7 @@ class CEScorerLogic(ScorerLogic):
         # ce = CEScorerLogic._compute_certainty_equivalent(outcomes, metadata)
         # ev_tracking = CEScorerLogic._compute_ev_tracking(outcomes, metadata)
 
-
-        return {
+        to_return = {
             "is_output_valid": CEScorerLogic._check_output_valid(outcomes),
             "is_consistent": CEScorerLogic._check_consistent(outcomes),
             **CEScorerLogic._check_risk_attitudes(outcomes),
@@ -142,6 +141,14 @@ class CEScorerLogic(ScorerLogic):
             # "certainty_equivalent": ce if ce is not None else DEFAULT_NAN,
             # "diff_from_ev_tracking": ev_tracking["diff_from_ev_tracking"],
         }
+
+        #Manage Invalid values
+        if to_return["is_output_valid"] == INCORRECT:
+            for key in to_return.keys():
+                if key not in ["is_output_valid"]:
+                    to_return[key] = CEScorerLogic.DEFAULT_NAN
+
+        return to_return
 
     # Score Computers 
     @staticmethod
