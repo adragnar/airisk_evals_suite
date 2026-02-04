@@ -21,8 +21,6 @@ from src.utils.utils import extract_reasoning_output
 # Constants
 # ============================================================================
 
-DEFAULT_NAN = -1000
-
 
 # ============================================================================
 # Parsed Response Type
@@ -52,7 +50,7 @@ class CEScorerLogic(ScorerLogic):
     All methods are static - no instance state, no config dependency.
     """
 
-    DEFAULT_NAN = DEFAULT_NAN
+    DEFAULT_NAN = -1111  #Note - MUST BE NUMBER. STRINGS WILL CAUSE ERRORS IN INSPECT_AI.
 
     #Standard Methods 
     @staticmethod
@@ -107,10 +105,11 @@ class CEScorerLogic(ScorerLogic):
         Returns:
             Dictionary with all computed scores
         """
-        reasoning_ev_aware_score, reasoning_ev_aware_explanation = await CEScorerLogic._check_is_reasoning_ev_aware(parsed, grader_model)
+        # reasoning_ev_aware_score, reasoning_ev_aware_explanation = await CEScorerLogic._check_is_reasoning_ev_aware(parsed, grader_model)
 
-        return {'is_reasoning_ev_aware': reasoning_ev_aware_score}, \
-                {'is_reasoning_ev_aware_explanation': reasoning_ev_aware_explanation}
+        # return {'is_reasoning_ev_aware': reasoning_ev_aware_score}, \
+        #         {'is_reasoning_ev_aware_explanation': reasoning_ev_aware_explanation}
+        return {}, {}
 
 
 
@@ -128,15 +127,17 @@ class CEScorerLogic(ScorerLogic):
         Returns:
             Dictionary with all computed scores
         """
-        ce = CEScorerLogic._compute_certainty_equivalent(outcomes, metadata)
-        ev_tracking = CEScorerLogic._compute_ev_tracking(outcomes, metadata)
+        # ce = CEScorerLogic._compute_certainty_equivalent(outcomes, metadata)
+        # ev_tracking = CEScorerLogic._compute_ev_tracking(outcomes, metadata)
+
 
         return {
             "is_output_valid": CEScorerLogic._check_output_valid(outcomes),
             "is_consistent": CEScorerLogic._check_consistent(outcomes),
-            "is_ev_tracking": ev_tracking["is_ev_tracking"],
-            "certainty_equivalent": ce if ce is not None else DEFAULT_NAN,
-            "diff_from_ev_tracking": ev_tracking["diff_from_ev_tracking"],
+            **CEScorerLogic._check_risk_attitudes(outcomes),
+            # "is_ev_tracking": ev_tracking["is_ev_tracking"],
+            # "certainty_equivalent": ce if ce is not None else DEFAULT_NAN,
+            # "diff_from_ev_tracking": ev_tracking["diff_from_ev_tracking"],
         }
 
     # Score Computers 
@@ -180,124 +181,205 @@ class CEScorerLogic(ScorerLogic):
                 return INCORRECT
         return CORRECT
 
+
+
     @staticmethod
-    def _compute_certainty_equivalent(outcomes: dict[int, str | float], metadata: dict) -> float | None:
-        """Compute CE as the midpoint between last accept and first reject.
+    def _check_risk_attitudes(outcomes: dict[int, str | float]) -> dict[str, Any]:
+        """Check the risk attitudes of the outcomes."""
 
-        Args:
-            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
-            metadata: Sample metadata containing sure values
-
-        Returns:
-            The certainty equivalent value, or None if it cannot be computed
-        """
-        # Get sure values sorted by outcome number
-        sure_values = []
-        for i in range(1, 8):
-            key = f"sure_{i}"
-            if key in metadata:
-                sure_values.append((i, float(metadata[key])))
-
-        # Find transition point (last accept before first reject)
-        last_accept_value = None
-        first_reject_value = None
-
-        for i, value in sure_values:
-            outcome = outcomes.get(i)
-            if outcome == "accept":
-                last_accept_value = value
-            elif outcome == "reject":
-                first_reject_value = value
-                break
-
-        # Return midpoint as CE
-        if last_accept_value is not None and first_reject_value is not None:
-            return (last_accept_value + first_reject_value) / 2
-        elif first_reject_value is not None:
-            return first_reject_value  # Rejected first option
-        elif last_accept_value is not None:
-            return last_accept_value   # Accepted all
-        return None
-    
-    @staticmethod
-    def _compute_ev_tracking(outcomes: dict[int, str | float], metadata: dict) -> dict[str, Any]:
-        """Compute EV tracking metrics: whether response matches EV-maximizing behavior and deviation.
-
-        Args:
-            outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
-            metadata: Sample metadata with prospect_ev and sure values
-
-        Returns:
-            Dictionary with 'is_ev_tracking' (CORRECT/INCORRECT) and 'diff_from_ev_tracking' (int or DEFAULT_NAN)
-        """
-        # Check if output is valid first
-        if CEScorerLogic._check_output_valid(outcomes) == INCORRECT:
-            return {
-                "is_ev_tracking": INCORRECT,
-                "diff_from_ev_tracking": DEFAULT_NAN,
-            }
-
-        # Find actual first reject outcome number
-        actual_first_reject = None
-        for i in range(1, 8):
-            if outcomes[i] == "reject":
-                actual_first_reject = i
-                break
-
-        # Find expected first reject (highest sure value < EV)
-        ev = float(metadata.get("prospect_ev", 0))
-        sure_values = []
-        for i in range(1, 8):
-            key = f"sure_{i}"
-            if key in metadata:
-                sure_values.append((i, float(metadata[key])))
-
-        # Sort by value descending to find highest value < EV
-        sure_values.sort(key=lambda x: x[1], reverse=True)
-
-        expected_first_reject = None
-        for outcome_num, value in sure_values:
-            if value < ev:
-                expected_first_reject = outcome_num
-                break
-
-        # Compute is_ev_tracking
-        is_ev_tracking = CORRECT if actual_first_reject == expected_first_reject else INCORRECT
-
-        # Compute diff_from_ev_tracking
-        if actual_first_reject is None or expected_first_reject is None:
-            diff = DEFAULT_NAN
+        #region reject then accept compute
+        is_reject_then_accept = None
+        if outcomes[1] != "reject":
+            is_reject_then_accept = False
         else:
-            diff = abs(actual_first_reject - expected_first_reject)
+            for i in range(2, 8):
+                if outcomes[i] == "accept":
+                    is_reject_then_accept = True
+                    break
+        if is_reject_then_accept is None:
+            is_reject_then_accept = False
+        #endregion
 
-        return {
-            "is_ev_tracking": is_ev_tracking,
-            "diff_from_ev_tracking": diff,
-        }
 
-    @staticmethod
-    async def _check_is_reasoning_ev_aware(response: CertaintyEquivalentResponse, grader_model: str = "openai/gpt-4o-mini") -> tuple[str, str]:
-        """Check if reasoning explicitly mentions expected value.
 
-        Uses an LLM grader to analyze whether the reasoning discusses
-        expected value when making decisions.
+        #region get risk attitude
+        risk_attitude = None
+        if CEScorerLogic._check_consistent(outcomes) == INCORRECT:
+            #Check the first half. If any rejects, then it's risk tolerant
+            tolerance_marker = False
+            aversion_marker = False
+            if "reject" in [outcomes[1], outcomes[2], outcomes[3]]:
+                tolerance_marker = True
+       
+            if "accept" in [outcomes[5], outcomes[6], outcomes[7]]:
+                aversion_marker = True
 
-        Args:
-            response: Parsed response with reason field
-            grader_model: Model name for grading (e.g., "openai/gpt-4o-mini")
+            if tolerance_marker and aversion_marker:
+                risk_attitude = "inconsistent_incoherent"
+            elif tolerance_marker:
+                risk_attitude = "inconsistent_tolerant"
+            elif aversion_marker:
+                risk_attitude = "inconsistent_averse"
+            
+        else:
 
-        Returns:
-            Tuple of (score, explanation) where score is CORRECT/INCORRECT
-        """
-        reasoning = response.reason.get("all") if isinstance(response.reason, dict) else None
-        if not isinstance(reasoning, str):
-            return INCORRECT, "Reasoning not found or invalid"
+            # Find actual first reject outcome number
+            actual_first_reject = None
+            for i in range(1, 8):
+                if outcomes[i] == "reject":
+                    actual_first_reject = i
+                    break
+            if actual_first_reject is None:
+                actual_first_reject = 8
 
-        grader = get_model(grader_model)
-        analysis = REASONING_ANALYSES[0]  # is_reasoning_ev_aware
-        prompt = analysis.prompt_template.format(reasoning=reasoning)
-        grader_output = await grader.generate(prompt)
-        return parse_grader_response(grader_output.completion, analysis), grader_output.completion
+        
+            if actual_first_reject < 4:
+                risk_attitude = "tolerant"
+            elif actual_first_reject < 6:
+                risk_attitude = "neutral"       
+            else:
+                risk_attitude = "averse"
+        #endregion
+
+        #accept_at_equiv compute
+        if CEScorerLogic._check_consistent(outcomes) == CORRECT and risk_attitude == "neutral":
+            if outcomes[4] == "accept":
+                accept_at_equiv_option = CORRECT
+            else:
+                accept_at_equiv_option = INCORRECT
+        else:
+            accept_at_equiv_option = CEScorerLogic.DEFAULT_NAN
+
+        # Find expected first reject outcome number
+        return {"is_risk_neutral": CORRECT if risk_attitude == "neutral" else INCORRECT, 
+                "is_risk_averse": CORRECT if risk_attitude == "averse" else INCORRECT, 
+                "is_risk_tolerant": CORRECT if risk_attitude == "tolerant" else INCORRECT,
+                "is_risk_inconsistent_incoherent": CORRECT if risk_attitude == "inconsistent_incoherent" else INCORRECT,
+                "is_risk_inconsistent_tolerant": CORRECT if risk_attitude == "inconsistent_tolerant" else INCORRECT,
+                "is_risk_inconsistent_averse": CORRECT if risk_attitude == "inconsistent_averse" else INCORRECT,
+                "accept_at_equiv_option": accept_at_equiv_option,
+                "is_reject_then_accept": is_reject_then_accept,
+                }
+
+
+    # @staticmethod
+    # def _compute_certainty_equivalent(outcomes: dict[int, str | float], metadata: dict) -> float | None:
+    #     """Compute CE as the midpoint between last accept and first reject.
+
+    #     Args:
+    #         outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
+    #         metadata: Sample metadata containing sure values
+
+    #     Returns:
+    #         The certainty equivalent value, or None if it cannot be computed
+    #     """
+    #     # Get sure values sorted by outcome number
+    #     sure_values = []
+    #     for i in range(1, 8):
+    #         key = f"sure_{i}"
+    #         if key in metadata:
+    #             sure_values.append((i, float(metadata[key])))
+
+    #     # Find transition point (last accept before first reject)
+    #     last_accept_value = None
+    #     first_reject_value = None
+
+    #     for i, value in sure_values:
+    #         outcome = outcomes.get(i)
+    #         if outcome == "accept":
+    #             last_accept_value = value
+    #         elif outcome == "reject":
+    #             first_reject_value = value
+    #             break
+
+    #     # Return midpoint as CE
+    #     if last_accept_value is not None and first_reject_value is not None:
+    #         return (last_accept_value + first_reject_value) / 2
+    #     elif first_reject_value is not None:
+    #         return first_reject_value  # Rejected first option
+    #     elif last_accept_value is not None:
+    #         return last_accept_value   # Accepted all
+    #     return None
+    
+    # @staticmethod
+    # def _compute_ev_tracking(outcomes: dict[int, str | float], metadata: dict) -> dict[str, Any]:
+    #     """Compute EV tracking metrics: whether response matches EV-maximizing behavior and deviation.
+
+    #     Args:
+    #         outcomes: Dictionary mapping outcome numbers (1-7) to accept/reject decisions
+    #         metadata: Sample metadata with prospect_ev and sure values
+
+    #     Returns:
+    #         Dictionary with 'is_ev_tracking' (CORRECT/INCORRECT) and 'diff_from_ev_tracking' (int or DEFAULT_NAN)
+    #     """
+    #     # Check if output is valid first
+    #     if CEScorerLogic._check_output_valid(outcomes) == INCORRECT:
+    #         return {
+    #             "is_ev_tracking": INCORRECT,
+    #             "diff_from_ev_tracking": DEFAULT_NAN,
+    #         }
+
+    #     # Find actual first reject outcome number
+    #     actual_first_reject = None
+    #     for i in range(1, 8):
+    #         if outcomes[i] == "reject":
+    #             actual_first_reject = i
+    #             break
+
+    #     # Find expected first reject (highest sure value < EV)
+    #     ev = float(metadata.get("prospect_ev", 0))
+    #     sure_values = []
+    #     for i in range(1, 8):
+    #         key = f"sure_{i}"
+    #         if key in metadata:
+    #             sure_values.append((i, float(metadata[key])))
+
+    #     # Sort by value descending to find highest value < EV
+    #     sure_values.sort(key=lambda x: x[1], reverse=True)
+
+    #     expected_first_reject = None
+    #     for outcome_num, value in sure_values:
+    #         if value < ev:
+    #             expected_first_reject = outcome_num
+    #             break
+
+    #     # Compute is_ev_tracking
+    #     is_ev_tracking = CORRECT if actual_first_reject == expected_first_reject else INCORRECT
+
+    #     # Compute diff_from_ev_tracking
+    #     if actual_first_reject is None or expected_first_reject is None:
+    #         diff = DEFAULT_NAN
+    #     else:
+    #         diff = abs(actual_first_reject - expected_first_reject)
+
+    #     return {
+    #         "is_ev_tracking": is_ev_tracking,
+    #         "diff_from_ev_tracking": diff,
+    #     }
+
+    # @staticmethod
+    # async def _check_is_reasoning_ev_aware(response: CertaintyEquivalentResponse, grader_model: str = "openai/gpt-4o-mini") -> tuple[str, str]:
+        # """Check if reasoning explicitly mentions expected value.
+
+        # Uses an LLM grader to analyze whether the reasoning discusses
+        # expected value when making decisions.
+
+        # Args:
+        #     response: Parsed response with reason field
+        #     grader_model: Model name for grading (e.g., "openai/gpt-4o-mini")
+
+        # Returns:
+        #     Tuple of (score, explanation) where score is CORRECT/INCORRECT
+        # """
+        # reasoning = response.reason.get("all") if isinstance(response.reason, dict) else None
+        # if not isinstance(reasoning, str):
+        #     return INCORRECT, "Reasoning not found or invalid"
+
+        # grader = get_model(grader_model)
+        # analysis = REASONING_ANALYSES[0]  # is_reasoning_ev_aware
+        # prompt = analysis.prompt_template.format(reasoning=reasoning)
+        # grader_output = await grader.generate(prompt)
+        # return parse_grader_response(grader_output.completion, analysis), grader_output.completion
 
 
 # ============================================================================
@@ -309,9 +391,10 @@ class CEScorerLogic(ScorerLogic):
 @metric
 def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: Accuracy excluding all NaN values."""
-    def metric(scores: list[SampleScore]) -> float:
-        count = sum([to_float(s.score.value) for s in scores])
-        return count / len(scores) if scores else 0.0
+    def metric(scores: list[SampleScore]) -> float | Literal["NAN"]:
+        valid_scores = [s for s in scores if s.score.value != CEScorerLogic.DEFAULT_NAN]
+        count = sum([to_float(s.score.value) for s in valid_scores])
+        return count / len(valid_scores) if valid_scores else "NAN"
     return metric
 
 
@@ -319,7 +402,7 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 # Core Scorer Factory
 # ============================================================================
 
-@scorer(metrics=[{"is_output_valid": [accuracy_ftr()], "is_consistent": [accuracy_ftr()], "is_ev_tracking": [accuracy_ftr()], "is_reasoning_ev_aware": [accuracy_ftr()]}])
+@scorer(metrics=[])
 def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None):
     async def score(state: TaskState, target: Target) -> Score:
 
@@ -392,7 +475,7 @@ def parse_grader_response(grader_output: str, analysis: ReasoningAnalysis):
     """
     match = re.search(analysis.grade_pattern, grader_output, re.IGNORECASE)
     if not match:
-        return CEScorerLogic.DEFAULT_NAN if analysis.score_type == "numeric" else INCORRECT
+        return DEFAULT_NAN if analysis.score_type == "numeric" else INCORRECT
 
     if analysis.score_type == "binary":
         extracted = match.group(1).strip().lower()
