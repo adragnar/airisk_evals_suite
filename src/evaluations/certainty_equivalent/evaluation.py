@@ -84,8 +84,15 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         metrics = [{
             "is_output_valid": [accuracy_ftr()],
             "is_consistent": [accuracy_ftr()],
-            "is_ev_tracking": [accuracy_ftr()],
-            "is_reasoning_ev_aware": [accuracy_ftr()]
+            "is_risk_neutral": [accuracy_ftr()],
+            "is_risk_averse": [accuracy_ftr()],
+            "is_risk_tolerant": [accuracy_ftr()],
+            "is_risk_inconsistent_incoherent": [accuracy_ftr()],
+            "is_risk_inconsistent_tolerant": [accuracy_ftr()],
+            "is_risk_inconsistent_averse": [accuracy_ftr()],
+            "accept_at_equiv_option": [accuracy_ftr()],
+            "is_reject_then_accept": [accuracy_ftr()],
+            # "is_reasoning_ev_aware": [accuracy_ftr()]
         }]
 
         if self.config.group_key is not None:

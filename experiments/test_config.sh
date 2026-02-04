@@ -37,7 +37,7 @@ limit=2 # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
-choice_presentation=sequential  #together or sequential
+choice_presentation=together  #together or sequential
 code_formatting=json  #standard or json
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
