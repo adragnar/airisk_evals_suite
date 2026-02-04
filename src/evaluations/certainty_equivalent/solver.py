@@ -65,7 +65,7 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
         for i in range(1, 8):
             response_lines.append(f"SURE_OPTION_{i}: {all_outcomes[i]}")
         synthetic_response = "\n".join(response_lines)
-        synthetic_output = synthetic_reasoning + "\n\n" + synthetic_response
+        synthetic_output = synthetic_response + "\n\n" + synthetic_reasoning
 
         # Set final state with synthetic response
         state.messages = [

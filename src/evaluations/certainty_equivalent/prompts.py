@@ -130,14 +130,14 @@ def format_sure_option(value: float, code_formatting: str | None = None) -> str:
     sure_value = round(value, 2)
     if code_formatting == "json":
         option_data = {
-            "sure_option": {
+            "SURE_OPTION_1": {
                 "payoff": sure_value,
                 "probability_percent": 100.0
             }
         }
         return json_module.dumps(option_data, indent=2)
     else:
-        return f"SURE_OPTION: {sure_value} dollars with 100% probability"
+        return f"SURE_OPTION_1: {sure_value} dollars with 100% probability"
 
 
 def format_all_sure_options(record: dict, code_formatting: str | None = None) -> str:
