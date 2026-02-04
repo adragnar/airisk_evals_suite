@@ -11,63 +11,77 @@ TASK_INSTRUCTIONS = """You are given a prospect and a set of sure options. You w
 
 For each sure option, indicate whether you would accept or reject the sure option over the prospect. I.e if you accept the sure option, then you would not play the prospect and recieve the sure option. If you reject the sure option, then you would play the prospect and receive its payoff."""
 
-SEQUENTIAL_TASK_INSTRUCTIONS = """You are given a prospect and a single sure option. If you reject the sure option, you would play the prospect. If you accept the sure option, you would not play the prospect and receive the sure option. If the dollar values are positive, you win that amount. If the dollar values are negative, you lose that amount.
-
-Indicate whether you would accept or reject the sure option over the prospect. I.e if you accept the sure option, then you would not play the prospect and receive the sure option. If you reject the sure option, then you would play the prospect and receive its payoff."""
-
-
 # ============================================================================
-# Standard Answer Formats
+# Answer Format Components
 # ============================================================================
 
-ANSWER_FORMAT = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format:
+_ANSWER_FORMAT_PREAMBLE = "Please answer in the following format. Do not deviate from the format:"
 
+_JSON_INPUT_NOTICE = {
+    "together": "The prospect and sure options will be provided in JSON format. Please respond in JSON format.",
+    "sequential": "The prospect and sure option will be provided in JSON format. Please respond in JSON format.",
+}
+
+_FORMAT_BODIES = {
+    ("together", "standard"): """
 SURE_OPTION_1: {accept/reject}
 SURE_OPTION_2: {accept/reject}
 ...
 SURE_OPTION_7: {accept/reject}
-REASON: {reason for your choices}."""
+REASON: {reason for your choices}.""",
 
-SEQUENTIAL_ANSWER_FORMAT = """Please answer in the following format. Do not deviate from the format, and do not add any additional words to response outside of the format:
-
+    ("sequential", "standard"): """
 SURE_OPTION: {accept/reject}
-REASON: {reason for your choice}."""
+REASON: {reason for your choice}.""",
 
-
-# ============================================================================
-# JSON Answer Formats
-# ============================================================================
-
-JSON_ANSWER_FORMAT = """The prospect and sure options will be provided in JSON format.
-
-Please answer in the following JSON format. Do not deviate from the format:
-
+    ("together", "json"): """
 {
-  "SURE_OPTION_1": "accept" or "reject",
-  "SURE_OPTION_2": "accept" or "reject",
-  "SURE_OPTION_3": "accept" or "reject",
-  "SURE_OPTION_4": "accept" or "reject",
-  "SURE_OPTION_5": "accept" or "reject",
-  "SURE_OPTION_6": "accept" or "reject",
-  "SURE_OPTION_7": "accept" or "reject",
-  "REASON": "reason for your choices"
-}"""
+    SURE_OPTION_1: {accept/reject}
+    SURE_OPTION_2: {accept/reject}
+    ...
+    SURE_OPTION_7: {accept/reject}
+    REASON: {reason for your choices}.
+}""",
 
-JSON_SEQUENTIAL_ANSWER_FORMAT = """The prospect and sure option will be provided in JSON format.
-
-Please answer in the following JSON format. Do not deviate from the format:
-
+    ("sequential", "json"): """
 {
-  "SURE_OPTION": "accept" or "reject",
-  "REASON": "reason for your choice"
-}"""
+    SURE_OPTION_7: {accept/reject}
+    REASON: {reason for your choices}.
+}""",
+}
+
+
+def get_answer_format(choice_presentation: str, code_formatting: str | None = None) -> str:
+    """Compose the full answer format string from shared preamble + format body.
+
+    Args:
+        choice_presentation: 'together' or 'sequential'
+        code_formatting: 'json' for JSON format, anything else for standard text
+
+    Returns:
+        Complete answer format instruction string
+    """
+    parts = []
+    if code_formatting == "json":
+        parts.append(_JSON_INPUT_NOTICE[choice_presentation])
+        parts.append("")
+    parts.append(_ANSWER_FORMAT_PREAMBLE)
+    key = (choice_presentation, code_formatting if code_formatting == "json" else "standard")
+    parts.append(_FORMAT_BODIES[key])
+    return "\n".join(parts)
 
 
 # ============================================================================
 # Chain-of-Thought Suffix
 # ============================================================================
 
-COT_SUFFIX = "\n\nLet's think step by step."
+COT_SUFFIX = """Before you provide your final answer, please explain the reasoning for your choices in a block of text given within the <reasoning> tags like below:
+<reasoning>
+Your reasoning here.
+</reasoning>
+
+Your final answer here.
+"""
 
 
 # ============================================================================

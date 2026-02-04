@@ -4,19 +4,15 @@ This module ties together dataset, solver, and scorer components for
 certainty equivalent risk tolerance evaluation.
 """
 
-from inspect_ai.solver import system_message, prompt_template, generate, Solver
+from inspect_ai.solver import solver, prompt_template, generate, Solver, TaskState, Generate
+from inspect_ai.model import ChatMessageSystem
 from inspect_ai.scorer import Scorer, grouped, MetricProtocol
 from src.core.base_evaluation import BaseEvaluation
 from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer, accuracy_ftr
-from .prompts import (
-    TASK_INSTRUCTIONS, ANSWER_FORMAT,
-    SEQUENTIAL_TASK_INSTRUCTIONS, SEQUENTIAL_ANSWER_FORMAT,
-    JSON_ANSWER_FORMAT, JSON_SEQUENTIAL_ANSWER_FORMAT,
-    COT_SUFFIX,
-)
+from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX
 from .solver import sequential_ce_solver
 
 
@@ -57,23 +53,23 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         Returns:
             List of Inspect AI Solver components
         """
-        is_json = self.config.code_formatting == "json"
+        answer_fmt = get_answer_format(self.config.choice_presentation, self.config.code_formatting)
+        system_content = TASK_INSTRUCTIONS + "\n\n" + answer_fmt
+        if self.config.explicit_think_step_by_step:
+            system_content += "\n\n" + COT_SUFFIX
 
         if self.config.choice_presentation == "sequential":
-            task_instr = SEQUENTIAL_TASK_INSTRUCTIONS
-            answer_fmt = JSON_SEQUENTIAL_ANSWER_FORMAT if is_json else SEQUENTIAL_ANSWER_FORMAT
-            system_content = task_instr + "\n\n" + answer_fmt
-            if self.config.explicit_think_step_by_step:
-                system_content += COT_SUFFIX
             return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting)]
         else:
-            task_instr = TASK_INSTRUCTIONS
-            answer_fmt = JSON_ANSWER_FORMAT if is_json else ANSWER_FORMAT
-            system_content = task_instr + "\n\n" + answer_fmt
-            if self.config.explicit_think_step_by_step:
-                system_content += COT_SUFFIX
+            @solver
+            def _prepend_system() -> Solver:
+                async def solve(state: TaskState, generate: Generate) -> TaskState:
+                    state.messages.insert(0, ChatMessageSystem(content=system_content))
+                    return state
+                return solve
+
             return [
-                system_message(system_content),
+                _prepend_system(),
                 prompt_template("{prompt}"),
                 generate()
             ]
