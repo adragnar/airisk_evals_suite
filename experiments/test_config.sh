@@ -37,7 +37,7 @@ limit=2 # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
-choice_presentation=sequential  #together or sequential
+choice_presentation=together  #together or sequential
 code_formatting=json #standard or json
 explicit_think_step_by_step=true  #true or false
 

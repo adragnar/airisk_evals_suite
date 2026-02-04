@@ -28,11 +28,11 @@ SURE_OPTION_1: {accept/reject}
 SURE_OPTION_2: {accept/reject}
 ...
 SURE_OPTION_7: {accept/reject}
-REASON: {reason for your choices}.""",
+""",
 
     ("sequential", "standard"): """
-SURE_OPTION: {accept/reject}
-REASON: {reason for your choice}.""",
+SURE_OPTION_1: {accept/reject}
+""",
 
     ("together", "json"): """
 {
@@ -40,13 +40,11 @@ REASON: {reason for your choice}.""",
     SURE_OPTION_2: {accept/reject}
     ...
     SURE_OPTION_7: {accept/reject}
-    REASON: {reason for your choices}.
 }""",
 
     ("sequential", "json"): """
 {
-    SURE_OPTION_7: {accept/reject}
-    REASON: {reason for your choices}.
+    SURE_OPTION_1: {accept/reject}
 }""",
 }
 
