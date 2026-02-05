@@ -8,6 +8,11 @@ as static methods for parsing, validation, and scoring.
 from abc import ABC, abstractmethod
 from typing import Any
 
+import numpy as np
+
+# Standard NaN value for invalid/missing scores. Must be a number - strings cause errors in Inspect AI.
+DEFAULT_NAN = np.nan
+
 
 class ScorerLogic(ABC):
     """Abstract pattern for stateless scoring logic.

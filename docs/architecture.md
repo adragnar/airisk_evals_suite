@@ -329,6 +329,50 @@ class CEScorerLogic(ScorerLogic):
     def compute_scores(outcomes, metadata) -> dict
 ```
 
+### DEFAULT_NAN for Invalid Scores
+
+The framework uses `DEFAULT_NAN` (defined as `np.nan` in `core/scorer_logic.py`) to represent invalid or unparseable score values. This is critical for proper metric computation and analysis.
+
+**Why np.nan?**
+- Inspect AI requires numeric values for scores - strings cause errors
+- `np.nan` propagates correctly through numeric computations
+- Standard metrics and analysis tools can filter or handle NaN values
+
+**Usage Pattern - Cascade Invalidation:**
+When a response fails validation (e.g., unparseable output), dependent scores should be set to `DEFAULT_NAN`:
+
+```python
+from src.core.scorer_logic import DEFAULT_NAN
+
+def compute_scores(outcomes, metadata) -> dict:
+    scores = {
+        "is_output_valid": check_output_valid(outcomes),
+        "derived_metric": compute_derived_metric(outcomes),
+    }
+
+    # Cascade invalidation: if output invalid, mark dependent scores as NaN
+    if scores["is_output_valid"] == INCORRECT:
+        for key in scores:
+            if key != "is_output_valid":
+                scores[key] = DEFAULT_NAN
+
+    return scores
+```
+
+**Filtering NaN in Metrics:**
+Custom metrics should filter out `DEFAULT_NAN` values to avoid corrupting aggregations:
+
+```python
+@metric
+def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
+    """Accuracy excluding all NaN values."""
+    def metric(scores: list[SampleScore]) -> float | Literal["NAN"]:
+        valid_scores = [s for s in scores if s.score.value != DEFAULT_NAN]
+        count = sum([to_float(s.score.value) for s in valid_scores])
+        return count / len(valid_scores) if valid_scores else "NAN"
+    return metric
+```
+
 **CRITICAL: Scorer Return Value Requirements**
 
 Scorers MUST return a `Score` with `value` set to a **dictionary of named score values**, not a single value. Each key in the dictionary becomes a named score that can have metrics applied to it.

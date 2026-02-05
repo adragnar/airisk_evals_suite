@@ -768,12 +768,63 @@ python -m src.scripts.run_evaluation \
 - Explain scoring logic and metrics
 - Provide example configurations
 
-### 6. Error Handling
+### 6. Error Handling and DEFAULT_NAN
 
+The framework uses `DEFAULT_NAN` (imported from `src.core.scorer_logic`) to represent invalid or unparseable score values:
+
+```python
+from src.core.scorer_logic import DEFAULT_NAN  # equals np.nan
+```
+
+**Why np.nan instead of strings?**
+- Inspect AI requires numeric values for scores - strings cause runtime errors
+- `np.nan` propagates correctly through numeric computations
+- Standard metrics and analysis tools can filter or handle NaN values
+
+**When to use DEFAULT_NAN:**
+- Unparseable numeric values (e.g., model didn't provide a number)
+- Scores that depend on invalid upstream data
+- Conditional scores that don't apply to certain samples
+
+**Cascade Invalidation Pattern:**
+When the primary validation fails, set all dependent scores to `DEFAULT_NAN`:
+
+```python
+def compute_scores(outcomes, metadata) -> dict:
+    scores = {
+        "is_output_valid": check_output_valid(outcomes),
+        "derived_metric_1": compute_metric_1(outcomes),
+        "derived_metric_2": compute_metric_2(outcomes),
+    }
+
+    # If output is invalid, derived metrics are meaningless
+    if scores["is_output_valid"] == INCORRECT:
+        for key in scores:
+            if key != "is_output_valid":
+                scores[key] = DEFAULT_NAN
+
+    return scores
+```
+
+**Filtering NaN in Custom Metrics:**
+When creating custom metrics, filter out `DEFAULT_NAN` to avoid corrupting aggregations:
+
+```python
+@metric
+def my_custom_metric() -> Metric:
+    def metric(scores: list[SampleScore]) -> float | Literal["NAN"]:
+        # Filter out NaN values before aggregating
+        valid_scores = [s for s in scores if s.score.value != DEFAULT_NAN]
+        if not valid_scores:
+            return "NAN"  # Return string "NAN" when no valid data
+        return sum(s.score.value for s in valid_scores) / len(valid_scores)
+    return metric
+```
+
+**Additional guidelines:**
 - Validate required fields in datasets
-- Handle parsing failures gracefully
-- Return DEFAULT_NAN for unparseable numeric values
-- Use INCORRECT for failed validations
+- Handle parsing failures gracefully (return DEFAULT_NAN, don't raise exceptions)
+- Use INCORRECT for binary validation failures, DEFAULT_NAN for numeric scores that can't be computed
 
 ### 7. Performance
 

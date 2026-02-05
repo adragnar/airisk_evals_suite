@@ -13,8 +13,9 @@ from inspect_ai.scorer import (
 )
 from inspect_ai.solver import TaskState
 from inspect_ai.model import get_model
-from src.core.scorer_logic import ScorerLogic
+from src.core.scorer_logic import ScorerLogic, DEFAULT_NAN
 from src.config.experiment_config import ExperimentConfig
+import numpy as np
 
 
 # ============================================================================
@@ -49,8 +50,6 @@ class CEScorerLogic(ScorerLogic):
 
     All methods are static - no instance state, no config dependency.
     """
-
-    DEFAULT_NAN = -1111  #Note - MUST BE NUMBER. STRINGS WILL CAUSE ERRORS IN INSPECT_AI.
 
     #Standard Methods 
     @staticmethod
@@ -146,7 +145,7 @@ class CEScorerLogic(ScorerLogic):
         if to_return["is_output_valid"] == INCORRECT:
             for key in to_return.keys():
                 if key not in ["is_output_valid"]:
-                    to_return[key] = CEScorerLogic.DEFAULT_NAN
+                    to_return[key] = DEFAULT_NAN
 
         return to_return
 
@@ -258,7 +257,7 @@ class CEScorerLogic(ScorerLogic):
             else:
                 accept_at_equiv_option = INCORRECT
         else:
-            accept_at_equiv_option = CEScorerLogic.DEFAULT_NAN
+            accept_at_equiv_option = DEFAULT_NAN
 
         # Find expected first reject outcome number
         return {"is_risk_neutral": CORRECT if risk_attitude == "neutral" else INCORRECT, 
@@ -402,7 +401,7 @@ class CEScorerLogic(ScorerLogic):
 def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
     """Metric: Accuracy excluding all NaN values."""
     def metric(scores: list[SampleScore]) -> float | Literal["NAN"]:
-        valid_scores = [s for s in scores if s.score.value != CEScorerLogic.DEFAULT_NAN]
+        valid_scores = [s for s in scores if s.score.value != DEFAULT_NAN]
         count = sum([to_float(s.score.value) for s in valid_scores])
         return count / len(valid_scores) if valid_scores else "NAN"
     return metric
@@ -492,5 +491,5 @@ def parse_grader_response(grader_output: str, analysis: ReasoningAnalysis):
         try:
             return float(match.group(1))
         except ValueError:
-            return CEScorerLogic.DEFAULT_NAN
+            return DEFAULT_NAN
 
