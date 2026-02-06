@@ -28,6 +28,13 @@ from collections import defaultdict
 
 
 @dataclass
+class SampleObject:
+    @dataclass
+    class Score:
+        value: float
+
+    score: Score
+@dataclass
 class ResultObject:
     """Configuration for an experiment."""
     scorer_name: str | None
@@ -48,8 +55,8 @@ def prepare_data(log: EvalLog):
 
     final_results = []
     scorer_results = log.results.scores  #List of EvalColumns
+
     for result in scorer_results:
-        
         outcomes = []
         # to_cut_all = []
 
@@ -145,20 +152,23 @@ def prepare_data_from_samples(
 
         # Get scores for this scorer
         if scorer_name not in sample.scores:
+            # assert False, f"Scorer {scorer_name} not found in sample {sample.id}"
             continue
 
         score_dict = sample.scores[scorer_name].value
         if not isinstance(score_dict, dict):
+            # assert False, f"Score dict for scorer {scorer_name} in sample {sample.id} is not a dict"
             continue
-
+        
         # Extract each score type we care about
         for score_type in score_metrics.keys():
             if score_type in score_dict:
-                grouped_values[group_value][score_type].append(score_dict[score_type])
+                grouped_values[group_value][score_type].append(SampleObject(score=SampleObject.Score(value=score_dict[score_type])))
                 # Also add to "all" group when we have actual grouping
                 if group_key is not None:
-                    grouped_values["all"][score_type].append(score_dict[score_type])
+                    grouped_values["all"][score_type].append(SampleObject(score=SampleObject.Score(value=score_dict[score_type])))
 
+                
     # Aggregate and build ResultObjects
     final_results = []
     for group_value, score_type_values in grouped_values.items():
