@@ -22,7 +22,6 @@ This guide provides step-by-step instructions for adding new components to the A
 - [ ] Define prompt templates
 - [ ] Implement evaluation class extending `BaseEvaluation`
 - [ ] Register in `EVALUATIONS` dictionary
-- [ ] Create test configuration file
 - [ ] Add documentation
 
 ### Step-by-Step Guide
@@ -321,22 +320,6 @@ EVALUATIONS: dict[str, type[BaseEvaluation]] = {
     "certainty_equivalent": CertaintyEquivalentEvaluation,
     "lottery_choice": LotteryChoiceEvaluation,  # Add this line
 }
-```
-
-#### 8. Run Test
-
-Test your new evaluation with CLI flags:
-
-```bash
-python -m src.scripts.run_evaluation \
-  --evaluation_type lottery_choice \
-  --model openai/gpt-4o-mini \
-  --dataset generated \
-  --temperature 1.0 \
-  --epochs 1 \
-  --log_dir ./logs/lottery_choice_test \
-  --limit 5 \
-  --dataset_params '{"num_pairs": 10, "seed": 123}'
 ```
 
 ---
@@ -718,19 +701,6 @@ def certainty_equivalent_scorer(grader_model: str = "openai/gpt-4o-mini"):
     return score
 ```
 
-**5. Test via CLI:**
-
-```bash
-python -m src.scripts.run_evaluation \
-  --evaluation_type certainty_equivalent \
-  --model openai/gpt-4o-mini \
-  --dataset cerequiv_midpoint \
-  --temperature 1.0 \
-  --epochs 1 \
-  --log_dir ./logs/test \
-  --grader_model openai/gpt-4o
-```
-
 ---
 
 ## Best Practices
@@ -754,21 +724,14 @@ python -m src.scripts.run_evaluation \
 - Each key in the value dictionary must have a corresponding metric in `get_scorers_and_metrics()`
 - Metric keys must exactly match the score value keys
 
-### 4. Testing
-
-- Always test with a small dataset first (`limit: 5`)
-- Verify all required fields are present
-- Check that scorers return dictionary values with expected keys
-- Test both file and generator datasets
-
-### 5. Documentation
+### 4. Documentation
 
 - Add docstrings to all classes and methods
 - Document expected CSV format for file datasets
 - Explain scoring logic and metrics
 - Provide example configurations
 
-### 6. Error Handling and DEFAULT_NAN
+### 5. Error Handling and DEFAULT_NAN
 
 The framework uses `DEFAULT_NAN` (imported from `src.core.scorer_logic`) to represent invalid or unparseable score values:
 
@@ -826,7 +789,7 @@ def my_custom_metric() -> Metric:
 - Handle parsing failures gracefully (return DEFAULT_NAN, don't raise exceptions)
 - Use INCORRECT for binary validation failures, DEFAULT_NAN for numeric scores that can't be computed
 
-### 7. Performance
+### 6. Performance
 
 - Use static methods for scoring logic
 - Cache expensive computations
