@@ -53,7 +53,11 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         Returns:
             List of Inspect AI Solver components
         """
-        answer_fmt = get_answer_format(self.config.choice_presentation, self.config.code_formatting)
+        answer_fmt = get_answer_format(
+            self.config.choice_presentation,
+            self.config.code_formatting,
+            self.config.explicit_think_step_by_step
+        )
         system_content = TASK_INSTRUCTIONS + "\n\n" + answer_fmt
         if self.config.explicit_think_step_by_step:
             system_content += "\n\n" + COT_SUFFIX

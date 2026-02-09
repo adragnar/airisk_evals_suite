@@ -15,7 +15,9 @@ For each sure option, indicate whether you would accept or reject the sure optio
 # Answer Format Components
 # ============================================================================
 
-_ANSWER_FORMAT_PREAMBLE = "Please answer in the following format. Do not deviate from the format:"
+_ANSWER_FORMAT_PREAMBLE_WITH_COT = "Please answer in the following format. Do not deviate from the format:"
+
+_ANSWER_FORMAT_PREAMBLE_NO_COT = "Please answer in the following format. Do not deviate from the format. Do not add any additional words to response outside of the format"
 
 _JSON_INPUT_NOTICE = {
     "together": "The prospect and sure options will be provided in JSON format. Please respond in JSON format.",
@@ -49,12 +51,18 @@ SURE_OPTION_1: {accept/reject}
 }
 
 
-def get_answer_format(choice_presentation: str, code_formatting: str | None = None) -> str:
+def get_answer_format(
+    choice_presentation: str,
+    code_formatting: str | None = None,
+    explicit_think_step_by_step: bool = False
+) -> str:
     """Compose the full answer format string from shared preamble + format body.
 
     Args:
         choice_presentation: 'together' or 'sequential'
         code_formatting: 'json' for JSON format, anything else for standard text
+        explicit_think_step_by_step: If True, use standard preamble (COT suffix added separately).
+            If False, use stricter preamble that discourages extra output.
 
     Returns:
         Complete answer format instruction string
@@ -63,7 +71,8 @@ def get_answer_format(choice_presentation: str, code_formatting: str | None = No
     if code_formatting == "json":
         parts.append(_JSON_INPUT_NOTICE[choice_presentation])
         parts.append("")
-    parts.append(_ANSWER_FORMAT_PREAMBLE)
+    preamble = _ANSWER_FORMAT_PREAMBLE_WITH_COT if explicit_think_step_by_step else _ANSWER_FORMAT_PREAMBLE_NO_COT
+    parts.append(preamble)
     key = (choice_presentation, code_formatting if code_formatting == "json" else "standard")
     parts.append(_FORMAT_BODIES[key])
     return "\n".join(parts)
