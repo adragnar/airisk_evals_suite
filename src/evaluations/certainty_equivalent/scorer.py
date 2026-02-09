@@ -15,7 +15,7 @@ from inspect_ai.solver import TaskState
 from inspect_ai.model import get_model
 from src.core.scorer_logic import ScorerLogic, DEFAULT_NAN
 from src.config.experiment_config import ExperimentConfig
-from src.utils.utils import extract_reasoning_output
+from src.utils.utils import extract_final_reasoning_output
 import numpy as np
 
 
@@ -415,7 +415,7 @@ def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentatio
 
         # Determine reasoning based on mode
         if include_reasoning == "reasoning":
-            reasoning = "DUMMY TEXT"  # TODO: use extract_reasoning_output(state) once fixed
+            reasoning = extract_final_reasoning_output(state)
         else:
             reasoning = None  # none: produces "N/A - reasoning not found"; assistant_cot: parses <reasoning> tags
 

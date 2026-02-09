@@ -21,8 +21,7 @@ from src.core.task_builder import build_task, EVALUATIONS
 
 REASONING_CAPABLE_MODELS = [
     "openai/o1",
-    "openai/o3",
-    "openai/o4",
+    "openai/o3",  #Note - o4-mini reasoning is all encrypted
     "openai/gpt-5",
     "anthropic/claude-sonnet-3-7",
     "anthropic/claude-sonnet-4",

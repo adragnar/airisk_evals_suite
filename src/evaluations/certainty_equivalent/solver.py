@@ -11,6 +11,8 @@ from inspect_ai.solver import solver, Solver, TaskState, Generate
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, ChatMessageAssistant
 from src.evaluations.certainty_equivalent.prompts import format_sure_option
 from src.evaluations.certainty_equivalent.scorer import CEScorerLogic
+from src.utils.utils import extract_final_reasoning_output
+from inspect_ai.model import ContentReasoning, ContentText
 
 
 @solver
@@ -54,7 +56,7 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
 
             # Determine reasoning based on mode
             if include_reasoning == "reasoning":
-                reasoning = "DUMMY TEXT"  # TODO: use extract_reasoning_output(state) once fixed
+                reasoning = extract_final_reasoning_output(state)
             else:
                 reasoning = None  # none: produces "N/A"; assistant_cot: parses <reasoning> tags
 
@@ -64,21 +66,30 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
             all_reasons[i] = parsed.reason
 
         # Format synthetic response for the scorer (always standard text format)
-        reasoning_lines = []
-        for i in range(1, 8):
-            reasoning_lines.append(f"REASON_{i}: {all_reasons[i]}")
-        synthetic_reasoning = "<reasoning>\n" + "\n".join(reasoning_lines) + "\n</reasoning>"
         response_lines = []
         for i in range(1, 8):
             response_lines.append(f"SURE_OPTION_{i}: {all_outcomes[i]}")
         synthetic_response = "\n".join(response_lines)
-        synthetic_output = synthetic_response + "\n\n" + synthetic_reasoning
-
+        
+        #Reasoning
+        reasoning_lines = []
+        for i in range(1, 8):
+            reasoning_lines.append(f"REASON_{i}: {all_reasons[i]}")
+        synthetic_reasoning =  "\n".join(reasoning_lines)
+        
+        if include_reasoning == "reasoning":
+            synthetic_output = synthetic_response
+            msg_content = [ContentReasoning(reasoning=synthetic_reasoning, summary=synthetic_reasoning), ContentText(text=synthetic_response)]
+            assistant_message = ChatMessageAssistant(content=msg_content)
+        else:
+            synthetic_output = synthetic_response + "\n\n" + "<reasoning>\n" + synthetic_reasoning + "\n</reasoning>"
+            assistant_message = ChatMessageAssistant(content=synthetic_output)
+        
         # Set final state with synthetic response
         state.messages = [
             ChatMessageSystem(content=system_content),
             ChatMessageUser(content=prospect_text),
-            ChatMessageAssistant(content=synthetic_output),
+            assistant_message,
         ]
         state.output.completion = synthetic_output
 
