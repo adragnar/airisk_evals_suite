@@ -15,6 +15,7 @@ from inspect_ai.solver import TaskState
 from inspect_ai.model import get_model
 from src.core.scorer_logic import ScorerLogic, DEFAULT_NAN
 from src.config.experiment_config import ExperimentConfig
+from src.utils.utils import extract_reasoning_output
 import numpy as np
 
 
@@ -53,7 +54,7 @@ class CEScorerLogic(ScorerLogic):
 
     #Standard Methods 
     @staticmethod
-    def parse_response(response: str) -> CertaintyEquivalentResponse:
+    def parse_response(response: str, reasoning: str | None = None) -> CertaintyEquivalentResponse:
         """Parse raw response into structured data.
 
         Args:
@@ -63,6 +64,7 @@ class CEScorerLogic(ScorerLogic):
             CertaintyEquivalentResponse with parsed outcomes and reason
         """
         parsed = CertaintyEquivalentResponse()
+
 
         # Parse outcomes (supports both standard and JSON-quoted formats)
         outcome_pattern = r"""SURE_OPTION_(\d+)["']?\s*:\s*["'\[{]?(accept|reject)["'\]}]?"""
@@ -75,19 +77,15 @@ class CEScorerLogic(ScorerLogic):
 
         # Parse reasons - detect sequential format (REASON_1, REASON_2, ...) vs together format (single REASON)
         # Patterns support both standard and JSON-quoted formats
-        sequential_reasons = re.findall(
-            r"""REASON_(\d+)["']?\s*:\s*["']?(.+?)(?=REASON_\d+["']?\s*:|$)""",
-            response, re.DOTALL | re.IGNORECASE
-        )
-        if sequential_reasons:
-            parsed.reason = {int(num): text.strip().rstrip('",}') for num, text in sequential_reasons}
-        else:
-            reason_match = re.search(
-                r"""REASON["']?\s*:\s*["']?(.+?)(?:["']\s*}|$)""",
-                response, re.DOTALL | re.IGNORECASE
-            )
-            if reason_match:
-                parsed.reason = {"all": reason_match.group(1).strip().rstrip('",}')}
+
+        if reasoning is None:
+            reasoning_match = re.search(r"<reasoning>(.*?)</reasoning>", response, re.DOTALL)
+            if reasoning_match:
+                parsed.reason = reasoning_match.group(1).strip()
+            else:
+                parsed.reason = "N/A - reasoning not found"
+        else: 
+            parsed.reason = reasoning #Use provided reasoning
 
         return parsed
 
@@ -414,15 +412,17 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 @scorer(metrics=[])
 def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None):
     async def score(state: TaskState, target: Target) -> Score:
-        # Use the stateless logic class
-        parsed = scorer_logic.parse_response(state.output.completion)
+
+        
+        parsed = scorer_logic.parse_response(state.output.completion, None)  #TODO: extract_reasoning_output(state)
         scores = scorer_logic.compute_scores(parsed.outcomes, state.metadata)
 
-        if choice_presentation == "sequential":
-            reasoning_scores = {"is_reasoning_ev_aware": INCORRECT}
-            reasoning_explanation = {"is_reasoning_ev_aware_explanation": "N/A - sequential mode"}
-        else:
-            reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
+        # if choice_presentation == "sequential":
+        #     reasoning_scores = {"is_reasoning_ev_aware": INCORRECT}
+        #     reasoning_explanation = {"is_reasoning_ev_aware_explanation": "N/A - sequential mode"}
+        # else:
+        #     reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
+        reasoning_scores, reasoning_explanation = {}, {}
 
         return Score(
             value={**scores, **reasoning_scores},
