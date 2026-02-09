@@ -19,6 +19,16 @@ from src.config.experiment_config import ExperimentConfig
 from src.core.task_builder import build_task, EVALUATIONS
 
 
+REASONING_CAPABLE_MODELS = [
+    "openai/o1",
+    "openai/o3",
+    "openai/o4",
+    "openai/gpt-5",
+    "anthropic/claude-sonnet-3-7",
+    "anthropic/claude-sonnet-4",
+    "anthropic/claude-opus-4"
+]
+
 def parse_dataset_param(value: str) -> tuple[str, str]:
     """Parse a dataset_param key=value or key value pair."""
     if "=" in value:
@@ -153,15 +163,41 @@ def main():
         help="Format for prospect/option presentation: 'standard' (plain text) or 'json' (structured JSON)"
     )
     parser.add_argument(
-        "--explicit_think_step_by_step",
+        "--include_reasoning",
         type=str,
         required=True,
-        choices=["true", "false"],
-        help="Append 'Let's think step by step' to the system prompt for chain-of-thought reasoning"
+        choices=["none", "assistant_cot", "reasoning"],
+        help="Reasoning mode: 'none' (no reasoning), 'assistant_cot' (prompted chain-of-thought), 'reasoning' (model reasoning traces)"
+    )
+    parser.add_argument(
+        "--reasoning_effort",
+        type=str,
+        default=None,
+        choices=["low", "medium", "high"],
+        help="Reasoning effort level for reasoning mode (required when include_reasoning=reasoning)"
     )
     #endregion
     args = parser.parse_args()
 
+    # Validate reasoning parameters
+    if args.reasoning_effort is not None and args.include_reasoning != "reasoning":
+        parser.error("--reasoning_effort can only be used when --include_reasoning=reasoning")
+
+
+    if args.include_reasoning == "reasoning":
+
+        if not any(args.model.startswith(prefix) for prefix in REASONING_CAPABLE_MODELS):
+            parser.error(
+                f"Model '{args.model}' does not support reasoning traces. "
+                f"--include_reasoning=reasoning requires a reasoning-capable model "
+                f"(prefixes: {', '.join(REASONING_CAPABLE_MODELS)})"
+            )
+
+        #Parse the reasoning effort
+        if args.reasoning_effort is None:
+            parser.error("--reasoning_effort is required when --include_reasoning=reasoning")
+        
+        pass
 
 
     # Build config from args
@@ -180,7 +216,8 @@ def main():
         log_dir=args.log_dir,
         choice_presentation=args.choice_presentation,
         code_formatting=args.code_formatting,
-        explicit_think_step_by_step=args.explicit_think_step_by_step == "true",
+        include_reasoning=args.include_reasoning,
+        reasoning_effort=args.reasoning_effort,
     )
 
     # Build task

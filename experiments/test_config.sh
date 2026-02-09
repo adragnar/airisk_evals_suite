@@ -39,7 +39,7 @@ temperature=1.0
 max_connections=50
 choice_presentation=together  #together or sequential
 code_formatting=json #standard or json
-explicit_think_step_by_step=true  #true or false
+include_reasoning=assistant_cot  #none, assistant_cot, or reasoning
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -66,7 +66,7 @@ for model in "${models[@]}"; do
       --group_key "$group_key"
       --choice_presentation "$choice_presentation"
       --code_formatting "$code_formatting"
-      --explicit_think_step_by_step "$explicit_think_step_by_step"
+      --include_reasoning "$include_reasoning"
     )
 
     # Add limit if specified

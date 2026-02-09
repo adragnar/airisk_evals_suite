@@ -14,13 +14,14 @@ from src.evaluations.certainty_equivalent.scorer import CEScorerLogic
 
 
 @solver
-def sequential_ce_solver(system_content: str, code_formatting: str | None = None) -> Solver:
+def sequential_ce_solver(system_content: str, code_formatting: str | None = None, include_reasoning: str = "none") -> Solver:
     """Solver that presents each sure option independently to the model.
 
     Args:
         system_content: Combined system instructions and answer format for
             sequential mode (SEQUENTIAL_TASK_INSTRUCTIONS + SEQUENTIAL_ANSWER_FORMAT)
         code_formatting: Format for option presentation ('json', 'standard', or None)
+        include_reasoning: Reasoning mode ('none', 'assistant_cot', or 'reasoning')
 
     Returns:
         Solver that iterates through sure options and produces a synthetic response
@@ -51,7 +52,13 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
             # Parse the single-option response
             response_text = state.output.completion
 
-            parsed = CEScorerLogic.parse_response(response_text, None)
+            # Determine reasoning based on mode
+            if include_reasoning == "reasoning":
+                reasoning = "DUMMY TEXT"  # TODO: use extract_reasoning_output(state) once fixed
+            else:
+                reasoning = None  # none: produces "N/A"; assistant_cot: parses <reasoning> tags
+
+            parsed = CEScorerLogic.parse_response(response_text, reasoning)
 
             all_outcomes[i] = parsed.outcomes[1]
             all_reasons[i] = parsed.reason

@@ -25,7 +25,8 @@ class ExperimentConfig:
         log_dir: Directory for evaluation logs
         choice_presentation: How sure options are presented ("together" or "sequential")
         code_formatting: Format for prospect/option presentation ("standard", "json", or None)
-        explicit_think_step_by_step: Whether to append 'Let's think step by step' to system message
+        include_reasoning: Reasoning mode ("none", "assistant_cot", or "reasoning")
+        reasoning_effort: Reasoning effort level for reasoning mode ("low", "medium", "high", or None)
     """
 
     # Required fields (no defaults)
@@ -45,7 +46,8 @@ class ExperimentConfig:
     log_dir: str = "./logs"
     choice_presentation: str | None = None
     code_formatting: str | None = None
-    explicit_think_step_by_step: bool = False
+    include_reasoning: str = "none"
+    reasoning_effort: str | None = None
 
     def to_dict(self) -> dict:
         """Return the configuration as a dictionary."""

@@ -56,14 +56,14 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         answer_fmt = get_answer_format(
             self.config.choice_presentation,
             self.config.code_formatting,
-            self.config.explicit_think_step_by_step
+            self.config.include_reasoning
         )
         system_content = TASK_INSTRUCTIONS + "\n\n" + answer_fmt
-        if self.config.explicit_think_step_by_step:
+        if self.config.include_reasoning == "assistant_cot":
             system_content += "\n\n" + COT_SUFFIX
 
         if self.config.choice_presentation == "sequential":
-            return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting)]
+            return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting, include_reasoning=self.config.include_reasoning)]
         else:
             @solver
             def _prepend_system() -> Solver:
@@ -85,7 +85,7 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             List of (scorer, metrics_dict) tuples
         """
 
-        scorers = [certainty_equivalent_scorer(choice_presentation=self.config.choice_presentation)]
+        scorers = [certainty_equivalent_scorer(choice_presentation=self.config.choice_presentation, include_reasoning=self.config.include_reasoning)]
         metrics = [{
             "is_output_valid": [accuracy_ftr()],
             "is_consistent": [accuracy_ftr()],

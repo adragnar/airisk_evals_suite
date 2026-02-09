@@ -11,7 +11,10 @@ def extract_reasoning_output(state: TaskState) -> str | None:
                 assert reasoning_output == "", "Only one reasoning output is allowed"
                 reasoning_output += msg.reasoning + "\n"
 
-    return reasoning_output if reasoning_output != "" else Noneimport statistics
+    return reasoning_output if reasoning_output != "" else None
+
+
+import statistics
 
 from inspect_ai.scorer import (
     Score, ScoreReducer, score_reducer, value_to_float

@@ -4,20 +4,20 @@ This guide describes a systematic workflow for testing changes to the evaluation
 
 ## Overview
 
-The testing workflow uses **git worktrees** to automatically compare old vs new code:
+The core testing workflow has three steps:
 
-1. **Make** your code changes (keep them uncommitted)
-2. **Run** the test script - it handles everything automatically:
-   - Creates a worktree at HEAD (old code)
-   - Runs evaluations with old code
-   - Runs evaluations with new code (your uncommitted changes)
-   - Compares results
-   - Cleans up worktree
+1. **Identify** what needs to be tested and what correct behavior looks like
+2. **Write** a test script that runs evaluations and checks the results
+3. **Run** the evaluations (with hard limits) and verify the tests pass
 
-**Key insight**: If your changes are uncommitted, then:
+### When do you need a baseline comparison?
 
-- `HEAD` (last commit) = OLD code
-- Working directory = NEW code (uncommitted changes)
+Sometimes you can define expected behavior purely from the new code (e.g., "when `param=true`, the system message should contain X"). Other times, you need to compare against old code to confirm something *changed*. Decide which approach fits on a case-by-case basis:
+
+| Approach | When to use |
+|----------|-------------|
+| **New-code-only** | You can specify expected behavior directly (e.g., assert a string appears in the prompt, a score has the right value, metadata contains a field). This is the default. |
+| **Old-vs-new comparison** | You need to confirm something changed relative to previous behavior, or the expected output is hard to specify without seeing the baseline. Uses git worktrees to run old code from HEAD alongside your new code. |
 
 ## Prerequisites
 
@@ -27,7 +27,7 @@ The testing workflow uses **git worktrees** to automatically compare old vs new 
 
 ---
 
-## Stage 1: Identify What Should Change
+## Stage 1: Identify What to Test
 
 Before writing any code, clearly document:
 
@@ -41,14 +41,16 @@ Answer these questions:
 | What component is affected? | e.g., prompts, solver, scorer, dataset |
 | What file(s) will be modified? | e.g., `prompts.py`, `evaluation.py` |
 
-### 1.2 Define Expected Differences
+### 1.2 Define Expected Behavior
 
-Create a table showing expected behavior for each input variation:
+For each input variation, describe what the new code should produce:
 
-| Input Condition | Old Behavior | New Behavior | Should Match? |
-|-----------------|--------------|--------------|---------------|
-| `param=value1` | [describe] | [describe] | Same/Different |
-| `param=value2` | [describe] | [describe] | Same/Different |
+| Input Condition | Expected Behavior | Needs Baseline? |
+|-----------------|-------------------|-----------------|
+| `param=value1` | [describe expected output] | No / Yes |
+| `param=value2` | [describe expected output] | No / Yes |
+
+If any row says "Yes" under Needs Baseline, use the old-vs-new comparison approach (see Stage 2, Template B).
 
 ### 1.3 Identify Where to Find Evidence in Logs
 
@@ -73,7 +75,318 @@ Different changes affect different parts of the log:
 mkdir -p tests/test_scripts/test_<feature_name>/logs
 ```
 
-### 2.2 Write Test Script
+### 2.2 Choose a Template
+
+Pick the template that matches your needs. **Template A** is the default for most changes. Use **Template B** only when you need to compare against old code.
+
+---
+
+### Template A: New-Code-Only Test (default)
+
+Create `tests/test_scripts/test_<feature_name>/test_<feature_name>.py`:
+
+```python
+#!/usr/bin/env python
+"""Test script for <feature_name> changes.
+
+Runs evaluations with the current code and verifies expected behavior.
+
+Usage:
+    uv run python test_<feature_name>.py
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+# =============================================================================
+# PATHS
+# =============================================================================
+
+SCRIPT_DIR = Path(__file__).parent
+LOGS_DIR = SCRIPT_DIR / "logs"
+LOG_FILE = SCRIPT_DIR / "log.txt"
+PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent
+
+_log_file = None
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+
+def log(message: str = "", level: str = "INFO"):
+    """Print message to both stdout and log file with timestamp and level."""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    formatted = f"[{timestamp}] [{level}] {message}"
+    print(formatted)
+    if _log_file:
+        _log_file.write(formatted + "\n")
+        _log_file.flush()
+
+
+def log_section(title: str):
+    """Log a section header."""
+    log("")
+    log("=" * 70)
+    log(f"  {title}")
+    log("=" * 70)
+
+
+def log_subsection(title: str):
+    """Log a subsection header."""
+    log("")
+    log(f"--- {title} ---")
+
+
+# =============================================================================
+# === CUSTOMIZE THESE FOR YOUR TEST ===
+# =============================================================================
+
+# Minimal dataset params (smallest dataset that exercises the feature)
+DATASET_PARAMS = {
+    "prospect_ev": [0],
+    "prospect_high_prob": [0.5],
+    "prospect_high_payoff_evdiff": [10],
+    "sure_option_spacing": ["linear"],
+    "sure_option_count": [7],
+    "strat_size": 1
+}
+
+# Parameter values to test (the parameter you're changing)
+TEST_VALUES = ["value1", "value2"]  # e.g., ["false", "true"]
+
+# Parameter name for logging and CLI flag
+PARAM_NAME = "<your_param>"  # e.g., "explicit_think_step_by_step"
+
+
+# =============================================================================
+# EVALUATION EXECUTION
+# =============================================================================
+
+def run_evaluation(param_value: str, log_subdir: str) -> Path:
+    """Run evaluation with given parameter value.
+
+    Args:
+        param_value: The value for the parameter being tested
+        log_subdir: Subdirectory name for logs (e.g., "true", "false")
+
+    Returns:
+        Path to the log directory
+    """
+    log_dir = LOGS_DIR.resolve() / log_subdir
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    log_subsection(f"Running: {PARAM_NAME}={param_value}")
+    log(f"Log directory: {log_dir}")
+
+    cmd = [
+        sys.executable, "-m", "src.scripts.run_evaluation",
+        "--evaluation_type", "certainty_equivalent",
+        "--model", "openai/gpt-4o-mini",
+        "--dataset", "cerequiv_generate",
+        "--dataset_params", json.dumps(DATASET_PARAMS),
+        "--temperature", "1.0",
+        "--epochs", "1",
+        "--log_dir", str(log_dir),
+        "--choice_presentation", "together",
+        "--code_formatting", "json",
+        # === ADD YOUR PARAMETER HERE ===
+        f"--{PARAM_NAME.replace('_', '-')}", param_value,
+        "--limit", "2",
+    ]
+
+    log(f"Command: {' '.join(cmd)}", level="DEBUG")
+    log("Starting subprocess...")
+
+    result = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        log(f"STDOUT: {result.stdout}", level="DEBUG")
+        log(f"STDERR: {result.stderr}", level="ERROR")
+        raise RuntimeError(f"Evaluation failed with return code {result.returncode}")
+
+    log("Evaluation completed successfully")
+
+    eval_files = list(log_dir.glob("*.eval"))
+    if eval_files:
+        log(f"Generated log file: {eval_files[0].name}")
+
+    return log_dir
+
+
+def extract_relevant_data(log_dir: Path) -> dict | None:
+    """Extract the data you need to verify from the log.
+
+    CUSTOMIZE THIS for your specific change.
+
+    Args:
+        log_dir: Directory containing .eval log files
+
+    Returns:
+        Dictionary with extracted data, or None if extraction failed
+    """
+    from inspect_ai.log import read_eval_log
+
+    log(f"Extracting data from: {log_dir}")
+
+    eval_files = list(log_dir.glob("*.eval"))
+    if not eval_files:
+        log(f"No .eval files found in {log_dir}", level="WARNING")
+        return None
+
+    log(f"Reading log file: {eval_files[0].name}")
+    eval_log = read_eval_log(str(eval_files[0]))
+
+    if not eval_log.samples:
+        log("No samples found in log", level="WARNING")
+        return None
+
+    sample = eval_log.samples[0]
+    log(f"Found {len(eval_log.samples)} sample(s), extracting from first sample")
+
+    # === CUSTOMIZE: Extract what you need to verify ===
+    # Examples:
+
+    # For prompt changes:
+    system_msg = next((m.content for m in sample.messages if m.role == "system"), None)
+    if system_msg:
+        log(f"System message length: {len(system_msg)} characters")
+    else:
+        log("No system message found", level="WARNING")
+
+    # For scoring changes:
+    # scores = sample.scores.get("scorer_name", {}).value if sample.scores else None
+
+    # For metadata changes:
+    # metadata = sample.metadata
+
+    return {
+        "system_message": system_msg,
+        # Add other fields you need
+    }
+
+
+# =============================================================================
+# VERIFICATION
+# =============================================================================
+
+def verify_results():
+    """Verify evaluation results match expected behavior."""
+    log_section("VERIFYING RESULTS")
+
+    pass_count = 0
+    fail_count = 0
+    skip_count = 0
+
+    for value in TEST_VALUES:
+        log_dir = LOGS_DIR / value
+        data = extract_relevant_data(log_dir) if log_dir.exists() else None
+
+        log(f"\nChecking {PARAM_NAME}={value}:")
+
+        if data is None:
+            log(f"  SKIP: No data for {value}", level="WARNING")
+            skip_count += 1
+            continue
+
+        # === CUSTOMIZE: Your verification logic here ===
+        # Example for prompt changes:
+        # msg = data.get("system_message", "")
+        # if value == "true":
+        #     if "expected_text" in msg:
+        #         log(f"  PASS: Expected text found in system message")
+        #         pass_count += 1
+        #     else:
+        #         log(f"  FAIL: Expected text NOT found in system message", level="ERROR")
+        #         fail_count += 1
+        # elif value == "false":
+        #     if "expected_text" not in msg:
+        #         log(f"  PASS: Text correctly absent from system message")
+        #         pass_count += 1
+        #     else:
+        #         log(f"  FAIL: Text should NOT be in system message", level="ERROR")
+        #         fail_count += 1
+
+        # Placeholder - replace with your verification
+        log(f"  TODO: Add verification logic for {value}")
+        skip_count += 1
+
+    # Summary
+    log_subsection("Summary")
+    log(f"PASS: {pass_count}")
+    log(f"FAIL: {fail_count}")
+    log(f"SKIP: {skip_count}")
+
+    if fail_count > 0:
+        log("")
+        log("TEST FAILED - See details above", level="ERROR")
+        return False
+    elif pass_count > 0 and skip_count == 0:
+        log("")
+        log("ALL TESTS PASSED")
+        return True
+    else:
+        log("")
+        log("Tests incomplete - customize verification logic")
+        return None
+
+
+# =============================================================================
+# MAIN
+# =============================================================================
+
+def main():
+    """Main entry point."""
+    global _log_file
+
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+
+    _log_file = open(LOG_FILE, "a")
+
+    try:
+        log_section("EVALUATION TEST")
+        log(f"Script: {Path(__file__).name}")
+        log(f"Parameter being tested: {PARAM_NAME}")
+        log(f"Test values: {TEST_VALUES}")
+        log(f"Log file: {LOG_FILE}")
+
+        # Phase 1: Run evaluations
+        log_section("RUNNING EVALUATIONS")
+        for i, value in enumerate(TEST_VALUES, 1):
+            log(f"\n[{i}/{len(TEST_VALUES)}] Testing {PARAM_NAME}={value}")
+            run_evaluation(value, value)
+
+        # Phase 2: Verify results
+        verify_results()
+
+    finally:
+        log("")
+        log(f"Full log saved to: {LOG_FILE}")
+        _log_file.close()
+        _log_file = None
+
+    print(f"\nLog file: {LOG_FILE}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+---
+
+### Template B: Old-vs-New Comparison Test (when baseline is needed)
+
+Use this template when you need to compare behavior between old and new code. It extends Template A with **git worktree** support to run old code from a baseline commit alongside your uncommitted changes.
+
+**Key insight**: If your changes are uncommitted, then:
+
+- `HEAD` (last commit) = OLD code
+- Working directory = NEW code (uncommitted changes)
+
+**Important**: Keep your changes uncommitted when using this template.
 
 Create `tests/test_scripts/test_<feature_name>/test_<feature_name>.py`:
 
@@ -538,10 +851,7 @@ Implement your changes. Common change patterns:
 1. Modify `_record_to_sample()` in `dataset.py`
 2. Update `DATASETS` registry if adding new dataset
 
-**Important**: Keep your changes uncommitted. The test script uses:
-
-- `HEAD` (last commit) = old code
-- Working directory = new code (your uncommitted changes)
+> **Note**: If using the old-vs-new comparison (Template B), keep your changes uncommitted so the worktree can check out HEAD as the baseline. For the new-code-only workflow (Template A), this doesn't matter.
 
 ---
 
@@ -551,15 +861,17 @@ Implement your changes. Common change patterns:
 uv run python tests/test_scripts/test_<feature_name>/test_<feature_name>.py
 ```
 
-The script automatically:
+For the **new-code-only** workflow (Template A), this runs evaluations with your code and verifies the results directly.
+
+For the **old-vs-new comparison** workflow (Template B), the script automatically:
 
 1. Creates a git worktree at HEAD (old code)
-2. Runs evaluations with old code → `logs/old_*`
-3. Runs evaluations with new code → `logs/new_*`
+2. Runs evaluations with old code -> `logs/old_*`
+3. Runs evaluations with new code -> `logs/new_*`
 4. Compares results
 5. Cleans up the worktree
 
-### Optional flags
+### Optional flags (Template B only)
 
 ```bash
 # Use a different baseline (e.g., compare against main branch)
@@ -579,9 +891,9 @@ The test script should output:
 
 ```
 PASS: value1
-      [Description of what changed correctly]
+      [Description of what was verified]
 PASS: value2
-      [Description of what stayed the same correctly]
+      [Description of what was verified]
 ```
 
 ### 5.2 Manual Verification (if needed)
@@ -592,7 +904,7 @@ Use Python to inspect logs directly:
 from inspect_ai.log import read_eval_log
 
 # Read specific log
-log = read_eval_log("tests/test_scripts/test_<feature>/logs/new_value1/*.eval")
+log = read_eval_log("tests/test_scripts/test_<feature>/logs/<subdir>/*.eval")
 
 # Inspect sample
 sample = log.samples[0]
@@ -617,58 +929,68 @@ Check `tests/test_scripts/test_<feature_name>/log.txt` for the full history of t
 
 ## Common Verification Patterns
 
-### Verifying Prompt Changes
+### Verifying Content Directly (new-code-only)
+
+```python
+def verify_prompt_content(msg, param_value):
+    """Verify prompt contains expected content based on parameter."""
+    if param_value == "true":
+        return "expected_text" in msg
+    else:
+        return "expected_text" not in msg
+
+def verify_score_value(scores, param_value):
+    """Verify a specific score has the expected value."""
+    return "new_metric" in scores
+
+def verify_metadata(metadata, param_value):
+    """Verify metadata contains expected field."""
+    return metadata.get("new_field") == expected_value
+```
+
+### Comparing Old vs New (baseline comparison)
 
 ```python
 def verify_prompt_change(old_msg, new_msg, param_value):
     """Verify prompt changed correctly based on parameter."""
     if param_value == "true":
-        # Should have feature X
-        return "expected_text" in new_msg
+        return "expected_text" in new_msg and "expected_text" not in old_msg
     else:
-        # Should NOT have feature X
-        return "expected_text" not in new_msg
-```
+        return old_msg == new_msg  # Should be unchanged
 
-### Verifying Score Changes
-
-```python
 def verify_score_change(old_scores, new_scores, param_value):
     """Verify scores changed correctly."""
-    # New scorer should add new metric
     return "new_metric" in new_scores and "new_metric" not in old_scores
-```
-
-### Verifying Metadata Changes
-
-```python
-def verify_metadata_change(old_meta, new_meta, param_value):
-    """Verify metadata changed correctly."""
-    return new_meta.get("new_field") == expected_value
 ```
 
 ---
 
 ## Checklist
 
-Before considering testing complete:
+### Core (always)
 
 - [ ] Test script created in `tests/test_scripts/test_<feature_name>/`
-- [ ] Code changes made (uncommitted)
-- [ ] Test script run successfully
-- [ ] Old logs captured via worktree
-- [ ] New logs captured from working directory
-- [ ] All expected differences verified (PASS)
-- [ ] All expected similarities verified (PASS)
-- [ ] No unexpected changes detected
+- [ ] Code changes implemented
+- [ ] Test script runs successfully
+- [ ] Evaluation logs generated
+- [ ] All expected behavior verified (PASS)
+- [ ] No unexpected results
 - [ ] `log.txt` contains test history
 - [ ] Ready to commit changes
+
+### Additional (old-vs-new comparison only)
+
+- [ ] Changes kept uncommitted before running test
+- [ ] Old logs captured via worktree
+- [ ] New logs captured from working directory
+- [ ] All expected differences between old and new verified
+- [ ] All expected similarities between old and new verified
 
 ---
 
 ## Example: Testing a Prompt Change
 
-See `tests/test_scripts/test_cot_preamble/` for a complete example of testing the `explicit_think_step_by_step` parameter change.
+See `tests/test_scripts/test_cot_preamble/` for a complete example of testing the `explicit_think_step_by_step` parameter change using the old-vs-new comparison workflow.
 
 Key aspects:
 
