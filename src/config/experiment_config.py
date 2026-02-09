@@ -48,6 +48,7 @@ class ExperimentConfig:
     code_formatting: str | None = None
     include_reasoning: str = "none"
     reasoning_effort: str | None = None
+    reasoning_tokens: int | None = None
 
     def to_dict(self) -> dict:
         """Return the configuration as a dictionary."""

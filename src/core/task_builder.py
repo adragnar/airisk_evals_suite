@@ -46,10 +46,12 @@ def build_task(config: ExperimentConfig, **kwargs) -> Task:
     for _, metric_dict in scorers_and_metrics:
         metrics.update(metric_dict)
 
-    # Build GenerateConfig with optional reasoning_effort
+    # Build GenerateConfig with optional reasoning parameters
     generate_config_kwargs = {"max_connections": config.max_connections}
     if config.include_reasoning == "reasoning" and config.reasoning_effort is not None:
         generate_config_kwargs["reasoning_effort"] = config.reasoning_effort
+        if config.reasoning_tokens is not None:
+            generate_config_kwargs["reasoning_tokens"] = config.reasoning_tokens
 
     # Build and return Task
     return Task(

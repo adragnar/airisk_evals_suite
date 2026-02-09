@@ -29,6 +29,12 @@ REASONING_CAPABLE_MODELS = [
     "anthropic/claude-opus-4"
 ]
 
+REASONING_EFFORT_TOKENS_CONVERT = {
+    "low": 1024,
+    "medium": 4096,
+    "high": 8096,
+}
+
 def parse_dataset_param(value: str) -> tuple[str, str]:
     """Parse a dataset_param key=value or key value pair."""
     if "=" in value:
@@ -197,7 +203,7 @@ def main():
         if args.reasoning_effort is None:
             parser.error("--reasoning_effort is required when --include_reasoning=reasoning")
         
-        pass
+        
 
 
     # Build config from args
@@ -218,6 +224,7 @@ def main():
         code_formatting=args.code_formatting,
         include_reasoning=args.include_reasoning,
         reasoning_effort=args.reasoning_effort,
+        reasoning_tokens=REASONING_EFFORT_TOKENS_CONVERT.get(args.reasoning_effort),
     )
 
     # Build task
