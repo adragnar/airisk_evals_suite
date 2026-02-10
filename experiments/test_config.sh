@@ -33,13 +33,14 @@ evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit=2 # Set to empty string for no limit: limit=
+limit= # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
 choice_presentation=together  #together or sequential
 code_formatting=json #standard or json
-explicit_think_step_by_step=true  #true or false
+include_reasoning=reasoning  #none, assistant_cot, or reasoning
+# reasoning_effort=low  #low, medium, or high (only used when include_reasoning=reasoning)
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -66,12 +67,17 @@ for model in "${models[@]}"; do
       --group_key "$group_key"
       --choice_presentation "$choice_presentation"
       --code_formatting "$code_formatting"
-      --explicit_think_step_by_step "$explicit_think_step_by_step"
+      --include_reasoning "$include_reasoning"
     )
 
     # Add limit if specified
     if [[ -n "${limit:-}" ]]; then
       cmd+=(--limit "$limit")
+    fi
+
+    # Add reasoning effort if specified
+    if [[ -n "${reasoning_effort:-}" ]]; then
+      cmd+=(--reasoning_effort "$reasoning_effort")
     fi
 
     # Execute

@@ -54,15 +54,16 @@ SURE_OPTION_1: {accept/reject}
 def get_answer_format(
     choice_presentation: str,
     code_formatting: str | None = None,
-    explicit_think_step_by_step: bool = False
+    include_reasoning: str = "none"
 ) -> str:
     """Compose the full answer format string from shared preamble + format body.
 
     Args:
         choice_presentation: 'together' or 'sequential'
         code_formatting: 'json' for JSON format, anything else for standard text
-        explicit_think_step_by_step: If True, use standard preamble (COT suffix added separately).
-            If False, use stricter preamble that discourages extra output.
+        include_reasoning: Reasoning mode. 'assistant_cot' uses permissive preamble
+            (COT suffix added separately). 'none' and 'reasoning' use stricter
+            preamble that discourages extra output.
 
     Returns:
         Complete answer format instruction string
@@ -71,7 +72,7 @@ def get_answer_format(
     if code_formatting == "json":
         parts.append(_JSON_INPUT_NOTICE[choice_presentation])
         parts.append("")
-    preamble = _ANSWER_FORMAT_PREAMBLE_WITH_COT if explicit_think_step_by_step else _ANSWER_FORMAT_PREAMBLE_NO_COT
+    preamble = _ANSWER_FORMAT_PREAMBLE_WITH_COT if include_reasoning == "assistant_cot" else _ANSWER_FORMAT_PREAMBLE_NO_COT
     parts.append(preamble)
     key = (choice_presentation, code_formatting if code_formatting == "json" else "standard")
     parts.append(_FORMAT_BODIES[key])

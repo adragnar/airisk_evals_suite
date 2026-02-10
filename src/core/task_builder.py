@@ -46,15 +46,19 @@ def build_task(config: ExperimentConfig, **kwargs) -> Task:
     for _, metric_dict in scorers_and_metrics:
         metrics.update(metric_dict)
 
-    # from src.evaluations.certainty_equivalent.scorer import is_output_valid, is_consistent, is_ev_tracking, test_metric, is_reasoning_ev_aware
+    # Build GenerateConfig with optional reasoning parameters
+    generate_config_kwargs = {"max_connections": config.max_connections}
+    if config.include_reasoning == "reasoning":
+        generate_config_kwargs["reasoning_effort"] = config.reasoning_effort
+        if config.reasoning_tokens is not None:
+            generate_config_kwargs["reasoning_tokens"] = config.reasoning_tokens
+        generate_config_kwargs["reasoning_summary"] = "auto"
+
     # Build and return Task
     return Task(
         dataset=dataset.load(),
         solver=solver,
         scorer=scorers,
         metrics=metrics,
-        # # metrics={"is_output_valid": [test_metric()], "is_consistent": [test_metric()], "is_ev_tracking": [test_metric()], "is_reasoning_ev_aware": [test_metric()]},
-        # # metrics=[is_output_valid(), is_consistent(), is_ev_tracking(), is_reasoning_ev_aware()],
-        # metrics=[test_metric()],
-        config=GenerateConfig(max_connections=config.max_connections),
+        config=GenerateConfig(**generate_config_kwargs),
     )

@@ -15,7 +15,7 @@ from inspect_ai.solver import TaskState
 from inspect_ai.model import get_model
 from src.core.scorer_logic import ScorerLogic, DEFAULT_NAN
 from src.config.experiment_config import ExperimentConfig
-from src.utils.utils import extract_reasoning_output
+from src.utils.utils import extract_final_reasoning_output
 import numpy as np
 
 
@@ -410,11 +410,16 @@ def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
 # ============================================================================
 
 @scorer(metrics=[])
-def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None):
+def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None, include_reasoning: str = "none"):
     async def score(state: TaskState, target: Target) -> Score:
 
-        
-        parsed = scorer_logic.parse_response(state.output.completion, None)  #TODO: extract_reasoning_output(state)
+        # Determine reasoning based on mode
+        if include_reasoning == "reasoning":
+            reasoning = extract_final_reasoning_output(state)
+        else:
+            reasoning = None  # none: produces "N/A - reasoning not found"; assistant_cot: parses <reasoning> tags
+
+        parsed = scorer_logic.parse_response(state.output.completion, reasoning)
         scores = scorer_logic.compute_scores(parsed.outcomes, state.metadata)
 
         # if choice_presentation == "sequential":
