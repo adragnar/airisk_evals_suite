@@ -102,14 +102,6 @@ def prepare_data(log: EvalLog):
 
     df = pd.DataFrame(rows)
 
-    # Create MultiIndex columns
-    args_cols = list(args.keys())
-    multi_cols = pd.MultiIndex.from_tuples(
-        [("args", col) for col in args_cols] +
-        [("results", col) for col in result_columns]
-    )
-    df.columns = multi_cols
-
     return df
 
 
