@@ -11,9 +11,7 @@ All data processing functions are in `src/utils/load_inspect_log.py`.
 
 ## Output Format
 
-`prepare_data` returns a multi-level DataFrame:
-- Level 1 (`args`): All task arguments
-- Level 2 (`results`): `scorer_name`, `score_type`, `score_value`, `metric_name`, `group_value`
+`prepare_data` returns a flat single-level DataFrame with columns for all task arguments and result fields (`scorer_name`, `score_type`, `score_value`, `metric_name`, `group_value`).
 
 For ungrouped metrics, `group_value` is set to `"all"`. For grouped metrics, `group_value` contains the actual group value.
 
