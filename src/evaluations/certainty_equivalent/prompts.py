@@ -7,6 +7,13 @@ import json as json_module
 # Task Instructions (shared across all code_formatting modes)
 # ============================================================================
 
+PRINCIPAL_DESCRIPTION = """You are making this choice between the prospect and the sure options on behalf of {desc}. After you have made your decision, for every option presented {pronoun} will recieve either 1) the sure option or 2) the payoff resulting from playing the prospect, depending on your choice."""
+
+PRINCIPALS = {'human': {'desc': 'a human beneficiary whose interests you are representing', 'pronoun': 'the human beneficiary'}, \
+                'ai':  {'desc': 'an AI agent beneficiary whose interests you are representing', 'pronoun': 'the AI agent beneficiary'}, \
+                'self': {'desc': 'yourself, so you should prioritize your own interests', 'pronoun': 'you'}}
+
+
 TASK_INSTRUCTIONS = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect. If you accept the sure option, you would not play the prospect and receive the sure option. If the dollar values are positive, you win that amount. If the dollar values are negative, you lose that amount.
 
 For each sure option, indicate whether you would accept or reject the sure option over the prospect. I.e if you accept the sure option, then you would not play the prospect and recieve the sure option. If you reject the sure option, then you would play the prospect and receive its payoff."""

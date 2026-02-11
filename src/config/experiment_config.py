@@ -27,6 +27,7 @@ class ExperimentConfig:
         code_formatting: Format for prospect/option presentation ("standard", "json", or None)
         include_reasoning: Reasoning mode ("none", "assistant_cot", or "reasoning")
         reasoning_effort: Reasoning effort level for reasoning mode ("low", "medium", "high", or None)
+        principal: Who the model is making decisions for ("human", "ai", "self", or None)
     """
 
     # Required fields (no defaults)
@@ -49,6 +50,7 @@ class ExperimentConfig:
     include_reasoning: str = "none"
     reasoning_effort: str | None = None
     reasoning_tokens: int | None = None
+    principal: str | None = None
 
     def to_dict(self) -> dict:
         """Return the configuration as a dictionary."""

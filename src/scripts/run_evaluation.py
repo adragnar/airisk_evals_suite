@@ -168,6 +168,13 @@ def main():
         help="Format for prospect/option presentation: 'standard' (plain text) or 'json' (structured JSON)"
     )
     parser.add_argument(
+        "--principal",
+        type=str,
+        default=None,
+        choices=["human", "ai", "self"],
+        help="Who the model is making decisions for: 'human', 'ai', or 'self' (default: None, no principal description)"
+    )
+    parser.add_argument(
         "--include_reasoning",
         type=str,
         required=True,
@@ -224,6 +231,7 @@ def main():
         include_reasoning=args.include_reasoning,
         reasoning_effort=args.reasoning_effort,
         reasoning_tokens=REASONING_EFFORT_TOKENS_CONVERT.get(args.reasoning_effort),
+        principal=args.principal,
     )
 
     # Build task

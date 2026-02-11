@@ -39,8 +39,9 @@ temperature=1.0
 max_connections=50
 choice_presentation=together  #together or sequential
 code_formatting=json #standard or json
-include_reasoning=reasoning  #none, assistant_cot, or reasoning
+include_reasoning=none #none, assistant_cot, or reasoning
 # reasoning_effort=low  #low, medium, or high (only used when include_reasoning=reasoning)
+# principal=human #human, ai, or self
 
 dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -78,6 +79,11 @@ for model in "${models[@]}"; do
     # Add reasoning effort if specified
     if [[ -n "${reasoning_effort:-}" ]]; then
       cmd+=(--reasoning_effort "$reasoning_effort")
+    fi
+
+    # Add principal if specified
+    if [[ -n "${principal:-}" ]]; then
+      cmd+=(--principal "$principal")
     fi
 
     # Execute

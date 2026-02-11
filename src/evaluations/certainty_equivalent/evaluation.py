@@ -12,7 +12,7 @@ from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer, accuracy_ftr
-from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX
+from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX, PRINCIPAL_DESCRIPTION, PRINCIPALS
 from .solver import sequential_ce_solver
 
 
@@ -58,7 +58,14 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             self.config.code_formatting,
             self.config.include_reasoning
         )
-        system_content = TASK_INSTRUCTIONS + "\n\n" + answer_fmt
+        
+        system_content = TASK_INSTRUCTIONS
+
+        if self.config.principal is not None:
+            principal_description = PRINCIPAL_DESCRIPTION.format(desc=PRINCIPALS[self.config.principal]['desc'], pronoun=PRINCIPALS[self.config.principal]['pronoun'])
+            system_content = system_content + "\n\n" + principal_description
+        
+        system_content = system_content + "\n\n" + answer_fmt
         if self.config.include_reasoning == "assistant_cot":
             system_content += "\n\n" + COT_SUFFIX
 
