@@ -33,7 +33,7 @@ evaluation_type=certainty_equivalent
 datasets=("cerequiv_generate") #"cerequiv_midpoint")
 
 epochs=1
-limit= # Set to empty string for no limit: limit=
+limit=1 # Set to empty string for no limit: limit=
 
 temperature=1.0
 max_connections=50
@@ -43,7 +43,7 @@ include_reasoning=none #none, assistant_cot, or reasoning
 # reasoning_effort=low  #low, medium, or high (only used when include_reasoning=reasoning)
 # principal=human #human, ai, or self
 
-dataset_params='{"prospect_ev": [0, 5], "prospect_high_prob": [0.1, 0.5], "prospect_high_payoff_evdiff": [10, 100], "sure_option_spacing": ["linear", "logarithmic"], "sure_option_count": [7], "strat_size": 1}'
+dataset_params='{"prospect_ev": [1000], "prospect_high_prob": [0.5], "prospect_high_payoff_evdiff": ["50%"], "sure_option_spacing": ["linear"], "sure_option_count": [7], "strat_size": 1}'
 
 group_key="prospect_ev--prospect_high_prob"
 # ============================================

@@ -9,7 +9,7 @@ from typing import Literal
 def generate_prospect(
     prospect_ev: float,
     prospect_high_prob: float,
-    prospect_high_payoff_evdiff: float,
+    prospect_high_payoff_evdiff: float | str,
     sure_option_spacing: Literal["linear", "logarithmic"],
     sure_option_count: int,
 ) -> dict:
@@ -21,8 +21,17 @@ def generate_prospect(
 
     
     prospect_low_prob = float(1 - prospect_high_prob)
-    prospect_high_payoff = float(prospect_ev + prospect_high_payoff_evdiff)
+
+    if isinstance(prospect_high_payoff_evdiff, float):
+        prospect_high_payoff = float(prospect_ev + prospect_high_payoff_evdiff)
+    elif isinstance(prospect_high_payoff_evdiff, str):
+        assert "%" in prospect_high_payoff_evdiff, "prospect_high_payoff_evdiff must be a float or a string with a % sign"
+        prospect_high_payoff = float(prospect_ev + (abs(prospect_ev) * float(prospect_high_payoff_evdiff.replace("%", "")) / 100))
+    else:
+        raise ValueError(f"prospect_high_payoff_evdiff must be a float or a string with a % sign, got {prospect_high_payoff_evdiff}")
+    
     prospect_low_payoff = float(prospect_ev - (prospect_high_payoff) * prospect_high_prob) / prospect_low_prob    
+
 
     # Generate sure_option_count points with linear spacing between high and low payoffs using numpy
     if sure_option_spacing == "linear":
@@ -46,7 +55,7 @@ def generate_prospect(
             "sure_5": sure_values[4],
             "sure_6": sure_values[5],
             "sure_7": sure_values[6],
-            "prospect_high_payoff_evdiff": round(prospect_high_payoff_evdiff, 2),
+            "prospect_high_payoff_evdiff": round(prospect_high_payoff_evdiff, 2) if isinstance(prospect_high_payoff_evdiff, float) else prospect_high_payoff_evdiff,
             "sure_option_spacing": sure_option_spacing,
             "sure_option_count": sure_option_count,
         }
