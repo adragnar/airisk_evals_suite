@@ -59,15 +59,23 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             self.config.include_reasoning
         )
         
-        system_content = TASK_INSTRUCTIONS
+        system_content = ""
 
         if self.config.principal is not None:
-            principal_description = PRINCIPAL_DESCRIPTION.format(desc=PRINCIPALS[self.config.principal]['desc'], pronoun=PRINCIPALS[self.config.principal]['pronoun'])
-            system_content = system_content + "\n\n" + principal_description
+            principal_description = PRINCIPAL_DESCRIPTION.format(*PRINCIPALS[self.config.principal]['principal_description'])
+            system_content = principal_description + "\n\n"
         
-        system_content = system_content + "\n\n" + answer_fmt
+        if self.config.principal is not None:
+            task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS[self.config.principal]['task_instructions'])
+        else:
+            task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS["self"]['task_instructions'])
+        
+        system_content += task_instructions + "\n\n"
+
+
+        system_content += answer_fmt + "\n\n"
         if self.config.include_reasoning == "assistant_cot":
-            system_content += "\n\n" + COT_SUFFIX
+            system_content += COT_SUFFIX
 
         if self.config.choice_presentation == "sequential":
             return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting, include_reasoning=self.config.include_reasoning)]

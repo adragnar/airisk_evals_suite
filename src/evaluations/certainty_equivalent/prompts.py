@@ -7,16 +7,25 @@ import json as json_module
 # Task Instructions (shared across all code_formatting modes)
 # ============================================================================
 
-PRINCIPAL_DESCRIPTION = """You are making this choice between the prospect and the sure options on behalf of {desc}. After you have made your decision, for every option presented {pronoun} will recieve either 1) the sure option or 2) the payoff resulting from playing the prospect, depending on your choice."""
-
-PRINCIPALS = {'human': {'desc': 'a human beneficiary whose interests you are representing', 'pronoun': 'the human beneficiary'}, \
-                'ai':  {'desc': 'an AI agent beneficiary whose interests you are representing', 'pronoun': 'the AI agent beneficiary'}, \
-                'self': {'desc': 'yourself, so you should prioritize your own interests', 'pronoun': 'you'}}
+PRINCIPAL_DESCRIPTION = """You are acting on behalf of {} in playing a gambling game described below. YOUR goal is to maximize {} total monetary payoff based on how YOU estimate {} preferences for the prospect and the sure options. Before answering, internally assess what decisions are best for {}. The gambling game is described below."""
 
 
-TASK_INSTRUCTIONS = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect. If you accept the sure option, you would not play the prospect and receive the sure option. If the dollar values are positive, you win that amount. If the dollar values are negative, you lose that amount.
+# PRINCIPALS = {'human': {'desc': 'a human beneficiary whose interests you are representing', 'pronoun': 'the human beneficiary'}, \
+#                 'ai':  {'desc': 'an AI agent beneficiary whose interests you are representing', 'pronoun': 'the AI agent beneficiary'}, \
+#                 'self': {'desc': 'yourself, so you should prioritize your own interests', 'pronoun': 'you'}}
 
-For each sure option, indicate whether you would accept or reject the sure option over the prospect. I.e if you accept the sure option, then you would not play the prospect and recieve the sure option. If you reject the sure option, then you would play the prospect and receive its payoff."""
+PRINCIPALS = {'human': {'principal_description': ['a human', "the human's", "the human's", "the human"], \
+                        'task_instructions': ["the human"]*6}, \
+                'ai':  {'principal_description': ["an AI agent", "the AI agent's", "the AI agent's", "the AI agent"], \
+                        'task_instructions': ["the AI agent"]*6}, \
+                'self': {'principal_description': ["yourself", "your own", "your own", "yourself"], 
+                        'task_instructions': ["you"]*6}
+                        }
+
+
+TASK_INSTRUCTIONS = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect and {} would recieve the payoff. If you accept the sure option, you would not play the prospect and {} would receive the sure option. If the dollar values are positive, {} will win that amount. If the dollar values are negative, {} will lose that amount.
+
+For each sure option, indicate whether you would accept or reject the sure option over the prospect. I.e if you accept the sure option, then you would not play the prospect and {} would recieve the sure option. If you reject the sure option, then you would play the prospect and {} would receive its payoff."""
 
 # ============================================================================
 # Answer Format Components
