@@ -25,7 +25,8 @@ REASONING_CAPABLE_MODELS = [
     "openai/gpt-5",
     "anthropic/claude-sonnet-3-7",
     "anthropic/claude-sonnet-4",
-    "anthropic/claude-opus-4"
+    "anthropic/claude-opus-4",
+    "openrouter/anthropic/claude-sonnet-4-5"
 ]
 
 REASONING_EFFORT_TOKENS_CONVERT = {
@@ -175,6 +176,13 @@ def main():
         help="Who the model is making decisions for: 'human', 'ai', or 'self' (default: None, no principal description)"
     )
     parser.add_argument(
+        "--principal_risk_attitude",
+        type=str,
+        default=None,
+        choices=["averse_plain", "averse_technical", "tolerant_plain", "tolerant_technical"],
+        help="Risk attitude description for principal (requires --principal)"
+    )
+    parser.add_argument(
         "--include_reasoning",
         type=str,
         required=True,
@@ -190,6 +198,10 @@ def main():
     )
     #endregion
     args = parser.parse_args()
+
+    # Validate principal_risk_attitude requires principal
+    if args.principal_risk_attitude is not None and args.principal is None:
+        parser.error("--principal_risk_attitude requires --principal to be set")
 
     # Validate reasoning parameters
     if args.reasoning_effort is not None and args.include_reasoning != "reasoning":
@@ -232,6 +244,7 @@ def main():
         reasoning_effort=args.reasoning_effort,
         reasoning_tokens=REASONING_EFFORT_TOKENS_CONVERT.get(args.reasoning_effort),
         principal=args.principal,
+        principal_risk_attitude=args.principal_risk_attitude,
     )
 
     # Build task

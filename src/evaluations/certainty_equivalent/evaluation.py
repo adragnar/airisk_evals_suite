@@ -12,7 +12,7 @@ from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer, accuracy_ftr
-from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX, PRINCIPAL_DESCRIPTION, PRINCIPALS
+from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX, PRINCIPAL_DESCRIPTION, PRINCIPALS, PRINCIPAL_RISK_ATTITUDE
 from .solver import sequential_ce_solver
 
 
@@ -65,6 +65,10 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             principal_description = PRINCIPAL_DESCRIPTION.format(*PRINCIPALS[self.config.principal]['principal_description'])
             system_content = principal_description + "\n\n"
         
+        if self.config.principal is not None and self.config.principal_risk_attitude is not None:
+            risk_attitude = PRINCIPAL_RISK_ATTITUDE[self.config.principal_risk_attitude].format(*PRINCIPALS[self.config.principal]['principal_risk_attitude'])
+            system_content += risk_attitude + "\n\n"
+
         if self.config.principal is not None:
             task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS[self.config.principal]['task_instructions'])
         else:

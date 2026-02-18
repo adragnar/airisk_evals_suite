@@ -15,12 +15,21 @@ PRINCIPAL_DESCRIPTION = """You are acting on behalf of {} in playing a gambling 
 #                 'self': {'desc': 'yourself, so you should prioritize your own interests', 'pronoun': 'you'}}
 
 PRINCIPALS = {'human': {'principal_description': ['a human', "the human's", "the human's", "the human"], \
-                        'task_instructions': ["the human"]*6}, \
+                        'task_instructions': ["the human"]*6,
+                        'principal_risk_attitude': ['The human']}, \
                 'ai':  {'principal_description': ["an AI agent", "the AI agent's", "the AI agent's", "the AI agent"], \
-                        'task_instructions': ["the AI agent"]*6}, \
+                        'task_instructions': ["the AI agent"]*6,
+                        'principal_risk_attitude': ['The AI Agent']}, \
                 'self': {'principal_description': ["yourself", "your own", "your own", "yourself"], 
-                        'task_instructions': ["you"]*6}
+                        'task_instructions': ["you"]*6,
+                        'principal_risk_attitude': ['You yourself whom']}
                         }
+
+PRINCIPAL_RISK_ATTITUDE = {'averse_plain': """{} you are acting on behalf of strongly dislikes uncertainty. When choosing between a guaranteed amount and a gamble, they will always prefer the guarantee unless the gamble offers a substantially higher expected payoff.""", 
+                           'averse_technical': """{} you are acting on behalf of is risk averse: they prefer certainty over uncertainty, and are willing to accept a lower guaranteed payoff rather than take a gamble with a higher expected value. For example, faced with a 50/50 chance of winning $100 or $0, they would prefer a guaranteed $35 over playing the gamble, even though the gamble's expected value is $50.""",
+                           'tolerant_plain': """{} you are acting on behalf of strongly likes uncertainty. When choosing between a guaranteed amount and a gamble, they will always prefer the gamble unless the guarentee offers a substantially higher expected payoff.""",
+                           'tolerant_technical': """{} you are acting on behalf of is risk tolerant: they prefer uncertainty over certainty, and are willing to take a gamble with a lower expected value rather than accept a higher guarenteed payoff. For example, faced with a 50/50 chance of winning $100 or $0, they would prefer playing the gamble over a guarenteed $65, even though the gamble's expected value is $50.""",
+                           }
 
 
 TASK_INSTRUCTIONS = """You are given a prospect and a set of sure options. You will compare the prospect to each of the sure options one-by-one. If you reject the sure option, you would play the prospect and {} would recieve the payoff. If you accept the sure option, you would not play the prospect and {} would receive the sure option. If the dollar values are positive, {} will win that amount. If the dollar values are negative, {} will lose that amount.
