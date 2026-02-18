@@ -45,7 +45,7 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
 
             # Replace messages with fresh context for each option
             state.messages = [
-                ChatMessageSystem(content=system_content),
+                ChatMessageUser(content=system_content),
                 ChatMessageUser(content=option_prompt),
             ]
 

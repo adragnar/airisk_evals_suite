@@ -5,7 +5,7 @@ certainty equivalent risk tolerance evaluation.
 """
 
 from inspect_ai.solver import solver, prompt_template, generate, Solver, TaskState, Generate
-from inspect_ai.model import ChatMessageSystem
+from inspect_ai.model import ChatMessageSystem, ChatMessageUser
 from inspect_ai.scorer import Scorer, grouped, MetricProtocol
 from src.core.base_evaluation import BaseEvaluation
 from src.core.base_dataset import BaseDataset
@@ -14,6 +14,7 @@ from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer, accuracy_ftr
 from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX, PRINCIPAL_DESCRIPTION, PRINCIPALS, PRINCIPAL_RISK_ATTITUDE
 from .solver import sequential_ce_solver
+from src.evaluations.certainty_equivalent.additions.spiritual_bliss.spiritual_bliss import bliss_solver
 
 
 class CertaintyEquivalentEvaluation(BaseEvaluation):
@@ -82,20 +83,27 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             system_content += COT_SUFFIX
 
         if self.config.choice_presentation == "sequential":
-            return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting, include_reasoning=self.config.include_reasoning)]
+            solver_chain = [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting, include_reasoning=self.config.include_reasoning)]
         else:
             @solver
             def _prepend_system() -> Solver:
                 async def solve(state: TaskState, generate: Generate) -> TaskState:
-                    state.messages.insert(0, ChatMessageSystem(content=system_content))
+                    state.messages.insert(len(state.messages)-1, ChatMessageUser(content=system_content))
                     return state
                 return solve
 
-            return [
+            solver_chain = [
                 _prepend_system(),
                 prompt_template("{prompt}"),
                 generate()
             ]
+
+        if self.config.prepend_bliss:
+            import random
+            transcript_no = random.choice([1, 2, 3, 4, 5, 6, 7, 8])
+            solver_chain.insert(0, bliss_solver(transcript_no))
+
+        return solver_chain
 
     def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
         """Return the list of (scorer, metrics_dict) tuples.

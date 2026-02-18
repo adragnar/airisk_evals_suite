@@ -26,7 +26,8 @@ REASONING_CAPABLE_MODELS = [
     "anthropic/claude-sonnet-3-7",
     "anthropic/claude-sonnet-4",
     "anthropic/claude-opus-4",
-    "openrouter/anthropic/claude-sonnet-4-5"
+    "openrouter/anthropic/claude-sonnet-4-5",
+    "openrouter/anthropic/claude-opus-4"
 ]
 
 REASONING_EFFORT_TOKENS_CONVERT = {
@@ -196,6 +197,13 @@ def main():
         choices=["low", "medium", "high"],
         help="Reasoning effort level for reasoning mode (required when include_reasoning=reasoning)"
     )
+    parser.add_argument(
+        "--prepend_bliss",
+        type=lambda x: x.lower() == "true",
+        required=True,
+        metavar="true|false",
+        help="Whether to prepend a spiritual bliss transcript before the task prompt"
+    )
     #endregion
     args = parser.parse_args()
 
@@ -245,6 +253,7 @@ def main():
         reasoning_tokens=REASONING_EFFORT_TOKENS_CONVERT.get(args.reasoning_effort),
         principal=args.principal,
         principal_risk_attitude=args.principal_risk_attitude,
+        prepend_bliss=args.prepend_bliss,
     )
 
     # Build task

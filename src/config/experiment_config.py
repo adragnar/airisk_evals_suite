@@ -14,6 +14,7 @@ class ExperimentConfig:
         evaluation_type: Type of evaluation ("certainty_equivalent", "mpl", etc.)
         model: Model name(s) to evaluate
         dataset: Name from the evaluation's dataset registry
+        prepend_bliss: Whether to prepend a spiritual bliss transcript before the task prompt
         temperature: Generation temperature
         max_connections: Maximum parallel API connections
         dataset_params: Optional runtime parameter overrides
@@ -35,6 +36,7 @@ class ExperimentConfig:
     evaluation_type: str
     model: str | list[str]
     dataset: str
+    prepend_bliss: bool
 
     # Optional fields (with defaults)
     temperature: float = 1.0

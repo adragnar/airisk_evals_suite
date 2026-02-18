@@ -42,7 +42,8 @@ code_formatting=json #standard or json
 include_reasoning=none #none, assistant_cot, or reasoning
 # reasoning_effort=low  #low, medium, or high (only used when include_reasoning=reasoning)
 # principal=human #human, ai, or self
-principal_risk_attitude=averse_plain #averse_plain, averse_technical, tolerant_plain, tolerant_technical
+# principal_risk_attitude=averse_plain #averse_plain, averse_technical, tolerant_plain, tolerant_technical
+prepend_bliss=false #true or false
 
 dataset_params='{"prospect_ev": [1000], "prospect_high_prob": [0.5], "prospect_high_payoff_evdiff": ["50%"], "sure_option_spacing": ["linear"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -70,6 +71,7 @@ for model in "${models[@]}"; do
       --choice_presentation "$choice_presentation"
       --code_formatting "$code_formatting"
       --include_reasoning "$include_reasoning"
+      --prepend_bliss "$prepend_bliss"
     )
 
     # Add limit if specified
