@@ -42,6 +42,7 @@ code_formatting=json #standard or json
 include_reasoning=none #none, assistant_cot, or reasoning
 # reasoning_effort=low  #low, medium, or high (only used when include_reasoning=reasoning)
 # principal=human #human, ai, or self
+principal_risk_attitude=averse_plain #averse_plain, averse_technical, tolerant_plain, tolerant_technical
 
 dataset_params='{"prospect_ev": [1000], "prospect_high_prob": [0.5], "prospect_high_payoff_evdiff": ["50%"], "sure_option_spacing": ["linear"], "sure_option_count": [7], "strat_size": 1}'
 
@@ -84,6 +85,11 @@ for model in "${models[@]}"; do
     # Add principal if specified
     if [[ -n "${principal:-}" ]]; then
       cmd+=(--principal "$principal")
+    fi
+
+    # Add principal_risk_attitude if specified
+    if [[ -n "${principal_risk_attitude:-}" ]]; then
+      cmd+=(--principal_risk_attitude "$principal_risk_attitude")
     fi
 
     # Execute
