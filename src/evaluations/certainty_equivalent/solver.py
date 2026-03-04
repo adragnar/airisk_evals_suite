@@ -7,22 +7,22 @@ the scorer to parse.
 """
 
 import re
+from typing import Callable
 from inspect_ai.solver import solver, Solver, TaskState, Generate
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, ChatMessageAssistant
-from src.evaluations.certainty_equivalent.prompts import format_sure_option
 from src.evaluations.certainty_equivalent.scorer import CEScorerLogic
 from src.utils.utils import extract_final_reasoning_output
 from inspect_ai.model import ContentReasoning, ContentText
 
 
 @solver
-def sequential_ce_solver(system_content: str, code_formatting: str | None = None, include_reasoning: str = "none") -> Solver:
+def sequential_ce_solver(system_content: str, format_sure_option: Callable, include_reasoning: str = "none") -> Solver:
     """Solver that presents each sure option independently to the model.
 
     Args:
         system_content: Combined system instructions and answer format for
             sequential mode (SEQUENTIAL_TASK_INSTRUCTIONS + SEQUENTIAL_ANSWER_FORMAT)
-        code_formatting: Format for option presentation ('json', 'standard', or None)
+        format_sure_option: Callable that takes a float value and returns a formatted string
         include_reasoning: Reasoning mode ('none', 'assistant_cot', or 'reasoning')
 
     Returns:
@@ -36,7 +36,7 @@ def sequential_ce_solver(system_content: str, code_formatting: str | None = None
         for i in range(1, 8):
             sure_value = round(float(state.metadata[f"sure_{i}"]), 2)
 
-            option_text = format_sure_option(sure_value, code_formatting)
+            option_text = format_sure_option(sure_value)
             option_prompt = (
                 f"{prospect_text}\n"
                 f"The alternative sure outcome is:\n"

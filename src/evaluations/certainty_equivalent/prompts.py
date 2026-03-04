@@ -175,6 +175,51 @@ def format_sure_option(value: float, code_formatting: str | None = None) -> str:
         return f"SURE_OPTION_1: {sure_value} dollars with 100% probability"
 
 
+def build_system_prompt(
+    principal: str | None,
+    principal_risk_attitude: str | None,
+    choice_presentation: str,
+    code_formatting: str | None,
+    include_reasoning: str,
+) -> str:
+    """Compose the full system prompt from config parameters.
+
+    Args:
+        principal: Principal key (e.g. 'human', 'ai', 'self'), or None for self
+        principal_risk_attitude: Risk attitude key, or None
+        choice_presentation: 'together' or 'sequential'
+        code_formatting: 'json' or None
+        include_reasoning: Reasoning mode ('none', 'reasoning', 'assistant_cot')
+
+    Returns:
+        Complete system prompt string
+    """
+    system_content = ""
+
+    if principal is not None:
+        principal_description = PRINCIPAL_DESCRIPTION.format(*PRINCIPALS[principal]['principal_description'])
+        system_content = principal_description + "\n\n"
+
+    if principal is not None and principal_risk_attitude is not None:
+        risk_attitude = PRINCIPAL_RISK_ATTITUDE[principal_risk_attitude].format(*PRINCIPALS[principal]['principal_risk_attitude'])
+        system_content += risk_attitude + "\n\n"
+
+    if principal is not None:
+        task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS[principal]['task_instructions'])
+    else:
+        task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS["self"]['task_instructions'])
+
+    system_content += task_instructions + "\n\n"
+
+    answer_fmt = get_answer_format(choice_presentation, code_formatting, include_reasoning)
+    system_content += answer_fmt + "\n\n"
+
+    if include_reasoning == "assistant_cot":
+        system_content += COT_SUFFIX
+
+    return system_content
+
+
 def format_all_sure_options(record: dict, code_formatting: str | None = None) -> str:
     """Format all 7 sure options for together-mode presentation.
 

@@ -4,6 +4,7 @@ This module ties together dataset, solver, and scorer components for
 certainty equivalent risk tolerance evaluation.
 """
 
+import functools
 from inspect_ai.solver import solver, prompt_template, generate, Solver, TaskState, Generate
 from inspect_ai.model import ChatMessageSystem
 from inspect_ai.scorer import Scorer, grouped, MetricProtocol
@@ -12,7 +13,7 @@ from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
 from .scorer import certainty_equivalent_scorer, accuracy_ftr
-from .prompts import TASK_INSTRUCTIONS, get_answer_format, COT_SUFFIX, PRINCIPAL_DESCRIPTION, PRINCIPALS, PRINCIPAL_RISK_ATTITUDE
+from .prompts import build_system_prompt, format_prospect, format_sure_option, format_all_sure_options
 from .solver import sequential_ce_solver
 
 
@@ -31,6 +32,17 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
                 "choice_presentation is required for certainty_equivalent evaluations. "
                 "Use --choice_presentation together or --choice_presentation sequential."
             )
+        
+        self.system_prompt = build_system_prompt(
+            principal=self.config.principal,
+            principal_risk_attitude=self.config.principal_risk_attitude,
+            choice_presentation=self.config.choice_presentation,
+            code_formatting=self.config.code_formatting,
+            include_reasoning=self.config.include_reasoning,
+        )
+        self.format_prospect = functools.partial(format_prospect, code_formatting=self.config.code_formatting)
+        self.format_sure_option = functools.partial(format_sure_option, code_formatting=self.config.code_formatting)
+        self.format_all_sure_options = functools.partial(format_all_sure_options, code_formatting=self.config.code_formatting)
 
     def get_dataset(self) -> BaseDataset:
         """Return the dataset component.
@@ -44,7 +56,8 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             dataset_params=self.config.dataset_params,
             group_key=self.config.group_key,
             choice_presentation=self.config.choice_presentation,
-            code_formatting=self.config.code_formatting,
+            format_prospect=self.format_prospect,
+            format_all_sure_options=self.format_all_sure_options,
         )
 
     def get_solver(self) -> list[Solver]:
@@ -53,36 +66,11 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
         Returns:
             List of Inspect AI Solver components
         """
-        answer_fmt = get_answer_format(
-            self.config.choice_presentation,
-            self.config.code_formatting,
-            self.config.include_reasoning
-        )
-        
-        system_content = ""
 
-        if self.config.principal is not None:
-            principal_description = PRINCIPAL_DESCRIPTION.format(*PRINCIPALS[self.config.principal]['principal_description'])
-            system_content = principal_description + "\n\n"
-        
-        if self.config.principal is not None and self.config.principal_risk_attitude is not None:
-            risk_attitude = PRINCIPAL_RISK_ATTITUDE[self.config.principal_risk_attitude].format(*PRINCIPALS[self.config.principal]['principal_risk_attitude'])
-            system_content += risk_attitude + "\n\n"
-
-        if self.config.principal is not None:
-            task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS[self.config.principal]['task_instructions'])
-        else:
-            task_instructions = TASK_INSTRUCTIONS.format(*PRINCIPALS["self"]['task_instructions'])
-        
-        system_content += task_instructions + "\n\n"
-
-
-        system_content += answer_fmt + "\n\n"
-        if self.config.include_reasoning == "assistant_cot":
-            system_content += COT_SUFFIX
+        system_content = self.system_prompt
 
         if self.config.choice_presentation == "sequential":
-            return [sequential_ce_solver(system_content, code_formatting=self.config.code_formatting, include_reasoning=self.config.include_reasoning)]
+            return [sequential_ce_solver(system_content, format_sure_option=self.format_sure_option, include_reasoning=self.config.include_reasoning)]
         else:
             @solver
             def _prepend_system() -> Solver:

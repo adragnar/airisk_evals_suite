@@ -5,14 +5,12 @@ evaluation. Datasets can be loaded from CSV files or generated programmatically.
 """
 
 import numpy as np
-from typing import Literal
+from typing import Callable, List, Literal
 from inspect_ai.dataset import Sample
 from src.core.base_dataset import BaseDataset
-from typing import List
 from itertools import product
 
 from src.evaluations.certainty_equivalent.dataset_files.generate_certainty_equivalent_dataset import generate_certainty_equivalent_dataset
-from src.evaluations.certainty_equivalent.prompts import format_prospect, format_all_sure_options
 
 class CertaintyEquivalentDataset(BaseDataset):
     """Dataset for certainty equivalent evaluation.
@@ -22,10 +20,11 @@ class CertaintyEquivalentDataset(BaseDataset):
 
     def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict,
                  group_key: str | None = None, choice_presentation: str | None = None,
-                 code_formatting: str | None = None):
+                 format_prospect: Callable | None = None, format_all_sure_options: Callable | None = None):
         super().__init__(dataset_name, shuffle, dataset_params, group_key)
         self.choice_presentation = choice_presentation
-        self.code_formatting = code_formatting
+        self.format_prospect = format_prospect
+        self.format_all_sure_options = format_all_sure_options
 
     # Dataset registry: maps names to file paths or generator configurations
     DATASETS = {
@@ -73,12 +72,12 @@ class CertaintyEquivalentDataset(BaseDataset):
         Returns:
             Inspect AI Sample object
         """
-        prospect_text = format_prospect(record, self.code_formatting)
+        prospect_text = self.format_prospect(record)
 
         if self.choice_presentation == "sequential":
             input_text = prospect_text
         else:
-            options_text = format_all_sure_options(record, self.code_formatting)
+            options_text = self.format_all_sure_options(record)
             input_text = f"{prospect_text} Below are the alternative sure outcomes:\n{options_text}"
 
         return Sample(
