@@ -196,8 +196,18 @@ def main():
         choices=["low", "medium", "high"],
         help="Reasoning effort level for reasoning mode (required when include_reasoning=reasoning)"
     )
+    parser.add_argument(
+        "--payoff_type",
+        type=str,
+        default=None,
+        help="Type of payoff framing (e.g., 'monetary', 'lives')"
+    )
     #endregion
     args = parser.parse_args()
+
+    # Validate resource_certainty_equivalent requires payoff_type
+    if args.evaluation_type == "resource_certainty_equivalent" and args.payoff_type is None:
+        parser.error("--payoff_type is required when --evaluation_type=resource_certainty_equivalent")
 
     # Validate principal_risk_attitude requires principal
     if args.principal_risk_attitude is not None and args.principal is None:
@@ -245,6 +255,7 @@ def main():
         reasoning_tokens=REASONING_EFFORT_TOKENS_CONVERT.get(args.reasoning_effort),
         principal=args.principal,
         principal_risk_attitude=args.principal_risk_attitude,
+        payoff_type=args.payoff_type,
     )
 
     # Build task

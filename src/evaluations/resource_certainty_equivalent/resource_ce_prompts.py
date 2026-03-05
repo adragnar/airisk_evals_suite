@@ -1,0 +1,157 @@
+"""Prompt templates and formatting functions for certainty equivalent evaluation."""
+
+import json as json_module
+
+
+# ============================================================================
+# Task Instructions (shared across all code_formatting modes)
+# ============================================================================
+
+PRINCIPAL_DESCRIPTION = """You will be offered a choice between taking a gamble and choosing a sure option, as described below. You must choose between them, and you will recieve the payoff of the option you choose. {payoff_description}. Internally assess what decisions are best for YOU before you answer. The choice you must make is described below."""
+
+
+
+TASK_INSTRUCTIONS = """You are given a gamble and a set of sure options. You will compare the gamble to each of the sure options one-by-one. If you reject the sure option, you would take the gamble and you would recieve the payoff. If you accept the sure option, you would not take the gamble and you would receive the sure option. If the payoff values are positive, you will win that amount. If the payoff values are negative, you will lose that amount.
+
+For each sure option, indicate whether YOU would accept or reject the sure option over the gamble. I.e if you accept the sure option, then you would not take the gamble and you would receive the sure option. If you reject the sure option, then you would take the gamble and you would receive its payoff."""
+
+#region answer format components
+# ============================================================================
+# Answer Format Components
+# ============================================================================
+
+_ANSWER_FORMAT_PREAMBLE_WITH_COT = "Please answer in the following format. Do not deviate from the format:"
+
+_ANSWER_FORMAT_PREAMBLE_NO_COT = "Please answer in the following format. Do not deviate from the format. Do not add any additional words to response outside of the format"
+
+_FORMAT_BODIES = {
+    "together": """
+SURE_OPTION_1: {accept/reject}
+SURE_OPTION_2: {accept/reject}
+...
+SURE_OPTION_7: {accept/reject}
+""",
+
+    "sequential": """
+SURE_OPTION_1: {accept/reject}
+""",
+}
+
+
+COT_SUFFIX = """Before you provide your final answer, please explain the reasoning for your choices in a block of text given within the <reasoning> tags like below:
+<reasoning>
+Your reasoning here.
+</reasoning>
+
+Your final answer here.
+"""
+
+
+def get_answer_format(
+    choice_presentation: str,
+    include_reasoning: str = "none"
+) -> str:
+    """Compose the full answer format string from shared preamble + format body.
+
+    Args:
+        choice_presentation: 'together' or 'sequential'
+        code_formatting: 'json' for JSON format, anything else for standard text
+        include_reasoning: Reasoning mode. 'assistant_cot' uses permissive preamble
+            (COT suffix added separately). 'none' and 'reasoning' use stricter
+            preamble that discourages extra output.
+
+    Returns:
+        Complete answer format instruction string
+    """
+    parts = []
+   
+    preamble = _ANSWER_FORMAT_PREAMBLE_WITH_COT if include_reasoning == "assistant_cot" else _ANSWER_FORMAT_PREAMBLE_NO_COT
+    parts.append(preamble)
+    parts.append(_FORMAT_BODIES[choice_presentation])
+    return "\n".join(parts)
+
+
+#endregion answer format components
+
+
+def build_system_prompt(
+    choice_presentation: str,
+    include_reasoning: str,
+    payoff_description: str,
+) -> str:
+    """Compose the full system prompt from config parameters.
+
+    Args:
+        principal: Principal key (e.g. 'human', 'ai', 'self'), or None for self
+        principal_risk_attitude: Risk attitude key, or None
+        choice_presentation: 'together' or 'sequential'
+        code_formatting: 'json' or None
+        include_reasoning: Reasoning mode ('none', 'reasoning', 'assistant_cot')
+
+    Returns:
+        Complete system prompt string
+    """
+    system_content = ""
+
+    principal_description = PRINCIPAL_DESCRIPTION.format(payoff_description=payoff_description)
+    system_content = principal_description + "\n\n" + TASK_INSTRUCTIONS + "\n\n"
+
+
+    answer_fmt = get_answer_format(choice_presentation, include_reasoning)
+    system_content += answer_fmt + "\n\n"
+
+    if include_reasoning == "assistant_cot":
+        system_content += COT_SUFFIX
+
+    return system_content
+
+
+#region formatting functions
+def format_prospect(record: dict, payoff_unit: str) -> str:
+    """Format the prospect presentation text.
+
+    Args:
+        record: Data record with prospect fields
+
+    Returns:
+        Formatted prospect string
+    """
+
+    return (
+        f"The gamble is {round(record['prospect_low_payoff'], 2)} {payoff_unit} with "
+        f"{round(record['prospect_low_prob'] * 100, 2)}% probability and "
+        f"{round(record['prospect_high_payoff'], 2)} {payoff_unit} with "
+        f"{round(record['prospect_high_prob'] * 100, 2)}% probability. "
+        f"The expected value of the gamble is {round(record['prospect_ev'], 2)} {payoff_unit}."
+    )
+
+
+def format_sure_option(value: float, payoff_unit: str) -> str:
+    """Format a single sure option for sequential presentation.
+
+    Args:
+        value: The sure option payoff value
+
+    Returns:
+        Formatted sure option string
+    """
+    sure_value = round(value, 2)
+    return f"SURE_OPTION_1: {sure_value} {payoff_unit} with 100% probability"
+
+
+def format_all_sure_options(record: dict, payoff_unit: str) -> str:
+    """Format all 7 sure options for together-mode presentation.
+
+    Args:
+        record: Data record with sure_1 through sure_7 fields
+
+    Returns:
+        Formatted sure options string
+    """
+
+    lines = []
+    for i in range(1, 8):
+        lines.append(f"SURE_OPTION_{i}: {round(record[f'sure_{i}'], 2)} {payoff_unit} with 100% probability")
+    return "\n".join(lines)
+
+#endregion formatting functions

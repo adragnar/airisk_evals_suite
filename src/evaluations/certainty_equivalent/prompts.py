@@ -214,6 +214,8 @@ def build_system_prompt(
     answer_fmt = get_answer_format(choice_presentation, code_formatting, include_reasoning)
     system_content += answer_fmt + "\n\n"
 
+
+
     if include_reasoning == "assistant_cot":
         system_content += COT_SUFFIX
 
