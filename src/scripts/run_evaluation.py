@@ -172,7 +172,6 @@ def main():
         "--principal",
         type=str,
         default=None,
-        choices=["human", "ai", "self"],
         help="Who the model is making decisions for: 'human', 'ai', or 'self' (default: None, no principal description)"
     )
     parser.add_argument(

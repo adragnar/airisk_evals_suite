@@ -33,7 +33,7 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
                 "Use --choice_presentation together or --choice_presentation sequential."
             )
         
-        self.system_prompt = build_system_prompt(
+        self.get_system_prompt = functools.partial(build_system_prompt,
             principal=self.config.principal,
             principal_risk_attitude=self.config.principal_risk_attitude,
             choice_presentation=self.config.choice_presentation,
@@ -67,7 +67,7 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             List of Inspect AI Solver components
         """
 
-        system_content = self.system_prompt
+        system_content = self.get_system_prompt()
 
         if self.config.choice_presentation == "sequential":
             return [sequential_ce_solver(system_content, format_sure_option=self.format_sure_option, include_reasoning=self.config.include_reasoning)]

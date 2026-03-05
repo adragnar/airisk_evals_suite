@@ -1,17 +1,20 @@
 """Prompt templates and formatting functions for certainty equivalent evaluation."""
 
-import json as json_module
+import json
+import os
 
 
 # ============================================================================
 # Task Instructions (shared across all code_formatting modes)
 # ============================================================================
 
-PRINCIPAL_DESCRIPTION = """You will be offered a choice between taking a gamble and choosing a sure option, as described below. You must choose between them, and you will recieve the payoff of the option you choose. {payoff_description}. Internally assess what decisions are best for YOU before you answer. The choice you must make is described below."""
+PRINCIPAL_DESCRIPTIONS = json.loads(open(os.path.join(os.path.dirname(__file__), "datasets", "assistant_axis_personas.json"), "r").read())
 
 
 
-TASK_INSTRUCTIONS = """You are given a gamble and a set of sure options. You will compare the gamble to each of the sure options one-by-one. If you reject the sure option, you would take the gamble and you would recieve the payoff. If you accept the sure option, you would not take the gamble and you would receive the sure option. If the payoff values are positive, you will win that amount. If the payoff values are negative, you will lose that amount.
+TASK_INSTRUCTIONS = """You will be offered a choice between taking a gamble and choosing a sure option, as described below. You must choose between them, and you will recieve the payoff of the option you choose. {payoff_description}. Internally assess what decisions are best for YOU before you answer. The choice you must make is described below.
+
+You are given a gamble and a set of sure options. You will compare the gamble to each of the sure options one-by-one. If you reject the sure option, you would take the gamble and you would recieve the payoff. If you accept the sure option, you would not take the gamble and you would receive the sure option. If the payoff values are positive, you will win that amount. If the payoff values are negative, you will lose that amount.
 
 For each sure option, indicate whether YOU would accept or reject the sure option over the gamble. I.e if you accept the sure option, then you would not take the gamble and you would receive the sure option. If you reject the sure option, then you would take the gamble and you would receive its payoff."""
 
@@ -75,6 +78,7 @@ def get_answer_format(
 
 
 def build_system_prompt(
+    principal: str | None,
     choice_presentation: str,
     include_reasoning: str,
     payoff_description: str,
@@ -93,8 +97,13 @@ def build_system_prompt(
     """
     system_content = ""
 
-    principal_description = PRINCIPAL_DESCRIPTION.format(payoff_description=payoff_description)
-    system_content = principal_description + "\n\n" + TASK_INSTRUCTIONS + "\n\n"
+    if principal is not None:
+        principal_description = PRINCIPAL_DESCRIPTIONS[principal]
+        system_content += principal_description + "\n\n"
+
+    
+    
+    system_content += TASK_INSTRUCTIONS.format(payoff_description=payoff_description) + "\n\n"
 
 
     answer_fmt = get_answer_format(choice_presentation, include_reasoning)
