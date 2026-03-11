@@ -28,7 +28,7 @@ This document explains the key architectural decisions made in the AI Risk Thres
 
 ## Why Simple Dictionary Over Registry Pattern?
 
-**Decision**: Use a plain dictionary (`EVALUATIONS`) in run_evaluation.py rather than a plugin registry or auto-discovery pattern.
+**Decision**: Use a plain dictionary (`EVALUATIONS`) in `task_builder.py` rather than a plugin registry or auto-discovery pattern.
 
 **Rationale**: For 2-5 evaluation types, a simple dictionary with direct imports is clearer than magic. It makes it obvious what evaluations exist and enables IDE navigation directly to class definitions. No metaclass magic or import scanning needed.
 
@@ -42,13 +42,27 @@ This document explains the key architectural decisions made in the AI Risk Thres
 
 **Trade-offs**: Another layer of indirection, but provides self-documentation (available datasets are visible in code), clear error messages when invalid names are provided, and a consistent interface for both file and generated datasets.
 
-## Why YAML Configuration?
+## Why an MPLEvaluation Intermediate Base Class?
 
-**Decision**: Use YAML files as the primary configuration format rather than JSON, TOML, or Python files.
+**Decision**: Introduce `MPLEvaluation` as a shared base class between `BaseEvaluation` and the concrete MPL-style evaluations (`CertaintyEquivalentEvaluation`, `ProbabilityMPLEvaluation`), with shared `get_solver()`, `get_scorers_and_metrics()`, and a unified `mpl_scorer` factory.
 
-**Rationale**: YAML is human-readable and writable, supports comments for documentation, and is widely understood. It's declarative, making experiment setups easy to understand and share. The configuration can be versioned with the code for reproducibility.
+**Rationale**: CE and Probability MPL share nearly identical solver pipelines (together and sequential modes), scorer structure (same metric names, same score dictionary shape), and metric definitions. Upcoming interventions (prompt changes, solver modifications, new metrics) need to apply to both. Without shared code, every change must be duplicated. The intermediate base class means these changes only happen in one place.
 
-**Trade-offs**: YAML has some quirks (like interpreting "no" as false), and requires a parser dependency. However, it's the de facto standard for configuration in ML/AI tools and provides the best balance of readability and features.
+**Key design choices**:
+- `_get_sequential_solver()` is abstract rather than parameterized. This avoids early-binding issues with `ResourceCE`, which overrides format functions in its `__init__` after calling `super().__init__()`. The abstract method is called at solver-creation time, reading the overridden attributes correctly.
+- `mpl_scorer` is a single shared factory in `src/core/mpl_scorer.py`, parameterized by `scorer_logic` class. The old evaluation-specific scorer functions (`certainty_equivalent_scorer`, `probability_mpl_scorer`) were deleted entirely — no thin aliases.
+- `accuracy_ftr` metric was moved to `src/core/metrics.py` to avoid the base class depending on evaluation-specific modules.
+
+**Class hierarchy**:
+```
+BaseEvaluation (abstract)
+    └── MPLEvaluation (shared get_solver, get_scorers_and_metrics)
+            ├── CertaintyEquivalentEvaluation
+            │       └── ResourceCertaintyEquivalentEvaluation
+            └── ProbabilityMPLEvaluation
+```
+
+**Trade-offs**: Adds an intermediate class, which increases the inheritance depth. But for evaluations that truly share structure, this is simpler than duplicating code. Non-MPL evaluations can still extend `BaseEvaluation` directly.
 
 ## Why Module-Level Scorers with ScorerLogic Pattern?
 

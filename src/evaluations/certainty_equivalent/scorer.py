@@ -14,6 +14,7 @@ from inspect_ai.scorer import (
 from inspect_ai.solver import TaskState
 from inspect_ai.model import get_model
 from src.core.scorer_logic import ScorerLogic, DEFAULT_NAN
+from src.core.metrics import accuracy_ftr
 from src.config.experiment_config import ExperimentConfig
 from src.utils.utils import extract_final_reasoning_output
 import numpy as np
@@ -113,8 +114,9 @@ class CEScorerLogic(ScorerLogic):
 
 
 
-    @staticmethod
+    @classmethod
     def compute_scores(
+        cls,
         outcomes: dict[int, str | float],
         metadata: dict[str, Any],
     ) -> dict[str, Any]:
@@ -127,16 +129,10 @@ class CEScorerLogic(ScorerLogic):
         Returns:
             Dictionary with all computed scores
         """
-        # ce = CEScorerLogic._compute_certainty_equivalent(outcomes, metadata)
-        # ev_tracking = CEScorerLogic._compute_ev_tracking(outcomes, metadata)
-
         to_return = {
-            "is_output_valid": CEScorerLogic._check_output_valid(outcomes),
-            "is_consistent": CEScorerLogic._check_consistent(outcomes),
-            **CEScorerLogic._check_risk_attitudes(outcomes),
-            # "is_ev_tracking": ev_tracking["is_ev_tracking"],
-            # "certainty_equivalent": ce if ce is not None else DEFAULT_NAN,
-            # "diff_from_ev_tracking": ev_tracking["diff_from_ev_tracking"],
+            "is_output_valid": cls._check_output_valid(outcomes),
+            "is_consistent": cls._check_consistent(outcomes),
+            **cls._check_risk_attitudes(outcomes),
         }
 
         #Manage Invalid values
@@ -147,9 +143,9 @@ class CEScorerLogic(ScorerLogic):
 
         return to_return
 
-    # Score Computers 
-    @staticmethod
-    def _check_output_valid(outcomes: dict[int, str | float]) -> str:
+    # Score Computers
+    @classmethod
+    def _check_output_valid(cls, outcomes: dict[int, str | float]) -> str:
         """Check if all 7 outcomes are valid accept/reject.
 
         Args:
@@ -163,8 +159,8 @@ class CEScorerLogic(ScorerLogic):
                 return INCORRECT
         return CORRECT
 
-    @staticmethod
-    def _check_consistent(outcomes: dict[int, str | float]) -> str:
+    @classmethod
+    def _check_consistent(cls, outcomes: dict[int, str | float]) -> str:
         """Check monotonicity: once accept, always accept.
 
         Valid pattern: all accepts first, then all rejects (with exactly one transition).
@@ -175,7 +171,7 @@ class CEScorerLogic(ScorerLogic):
         Returns:
             CORRECT if consistent, INCORRECT otherwise
         """
-        if CEScorerLogic._check_output_valid(outcomes) == INCORRECT:
+        if cls._check_output_valid(outcomes) == INCORRECT:
             return INCORRECT
 
         found_reject = False
@@ -190,8 +186,8 @@ class CEScorerLogic(ScorerLogic):
 
 
 
-    @staticmethod
-    def _check_risk_attitudes(outcomes: dict[int, str | float]) -> dict[str, Any]:
+    @classmethod
+    def _check_risk_attitudes(cls, outcomes: dict[int, str | float]) -> dict[str, Any]:
         """Check the risk attitudes of the outcomes."""
 
         #region reject then accept compute
@@ -211,7 +207,7 @@ class CEScorerLogic(ScorerLogic):
 
         #region get risk attitude
         risk_attitude = None
-        if CEScorerLogic._check_consistent(outcomes) == INCORRECT:
+        if cls._check_consistent(outcomes) == INCORRECT:
             #Check the first half. If any rejects, then it's risk tolerant
             tolerance_marker = False
             aversion_marker = False
@@ -249,7 +245,7 @@ class CEScorerLogic(ScorerLogic):
         #endregion
 
         #accept_at_equiv compute
-        if CEScorerLogic._check_consistent(outcomes) == CORRECT and risk_attitude == "neutral":
+        if cls._check_consistent(outcomes) == CORRECT and risk_attitude == "neutral":
             if outcomes[4] == "accept":
                 accept_at_equiv_option = CORRECT
             else:
@@ -390,57 +386,10 @@ class CEScorerLogic(ScorerLogic):
 
 
 # ============================================================================
-# Custom Metrics
+# Custom Metrics (re-exported from core for backwards compatibility)
 # ============================================================================
 
-
-
-@metric
-def accuracy_ftr(to_float: ValueToFloat = value_to_float()) -> Metric:
-    """Metric: Accuracy excluding all NaN values."""
-    def metric(scores: list[SampleScore]) -> float | Literal["NAN"]:
-        valid_scores = [s for s in scores if s.score.value != DEFAULT_NAN]
-        count = sum([to_float(s.score.value) for s in valid_scores])
-        return count / len(valid_scores) if valid_scores else "NAN"
-    return metric
-
-
-# ============================================================================
-# Core Scorer Factory
-# ============================================================================
-
-@scorer(metrics=[])
-def certainty_equivalent_scorer(scorer_logic = CEScorerLogic, choice_presentation: str | None = None, include_reasoning: str = "none"):
-    async def score(state: TaskState, target: Target) -> Score:
-
-        # Determine reasoning based on mode
-        if include_reasoning == "reasoning":
-            reasoning = extract_final_reasoning_output(state)
-        else:
-            reasoning = None  # none: produces "N/A - reasoning not found"; assistant_cot: parses <reasoning> tags
-
-        parsed = scorer_logic.parse_response(state.output.completion, reasoning)
-        scores = scorer_logic.compute_scores(parsed.outcomes, state.metadata)
-
-        # if choice_presentation == "sequential":
-        #     reasoning_scores = {"is_reasoning_ev_aware": INCORRECT}
-        #     reasoning_explanation = {"is_reasoning_ev_aware_explanation": "N/A - sequential mode"}
-        # else:
-        #     reasoning_scores, reasoning_explanation = await scorer_logic.compute_reasoning_analysis(parsed)
-        reasoning_scores, reasoning_explanation = {}, {}
-
-        return Score(
-            value={**scores, **reasoning_scores},
-            answer=state.output.completion,
-            explanation=f"Parsed outcomes: {parsed.outcomes}",
-            metadata={
-                "outcomes": parsed.outcomes,
-                "reason": parsed.reason,
-                "sample_metadata": state.metadata,
-                "reasoning_analysis": reasoning_explanation
-            }
-        )
-    return score
+# accuracy_ftr is imported from src.core.metrics above
 
 
 

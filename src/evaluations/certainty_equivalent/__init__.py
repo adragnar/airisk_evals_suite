@@ -6,11 +6,10 @@ through certainty equivalent tasks.
 
 from .evaluation import CertaintyEquivalentEvaluation
 from .dataset import CertaintyEquivalentDataset
-from .scorer import CEScorerLogic, certainty_equivalent_scorer
+from .scorer import CEScorerLogic
 
 __all__ = [
     "CertaintyEquivalentEvaluation",
     "CertaintyEquivalentDataset",
     "CEScorerLogic",
-    "certainty_equivalent_scorer",
 ]
