@@ -12,7 +12,7 @@ from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
 from .scorer import CEScorerLogic
 from .prompts import build_system_prompt, format_prospect, format_sure_option, format_all_sure_options
-from .solver import sequential_ce_solver
+from src.core.sequential_solver import sequential_option_solver
 
 
 class CertaintyEquivalentEvaluation(MPLEvaluation):
@@ -57,8 +57,17 @@ class CertaintyEquivalentEvaluation(MPLEvaluation):
 
     def _get_sequential_solver(self, system_content: str) -> Solver:
         """Return the sequential CE solver."""
-        return sequential_ce_solver(
-            system_content,
-            format_sure_option=self.format_sure_option,
+        format_sure_option = self.format_sure_option
+
+        def _format_ce_option(metadata, i):
+            sure_value = round(float(metadata[f"sure_{i}"]), 2)
+            return format_sure_option(sure_value)
+
+        return sequential_option_solver(
+            system_content=system_content,
+            format_option_fn=_format_ce_option,
+            context_text="The alternative sure outcome is:",
+            option_label="SURE_OPTION",
+            scorer_logic=CEScorerLogic,
             include_reasoning=self.config.include_reasoning,
         )

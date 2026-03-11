@@ -14,7 +14,7 @@ from src.config.experiment_config import ExperimentConfig
 from .dataset import ProbabilityMPLDataset
 from .scorer import ProbMPLScorerLogic
 from .prompts import build_system_prompt, format_sure_option_description, format_gamble_option, format_all_gamble_options
-from .solver import sequential_prob_mpl_solver
+from src.core.sequential_solver import sequential_option_solver
 
 
 class ProbabilityMPLEvaluation(MPLEvaluation):
@@ -69,8 +69,19 @@ class ProbabilityMPLEvaluation(MPLEvaluation):
 
     def _get_sequential_solver(self, system_content: str) -> Solver:
         """Return the sequential probability MPL solver."""
-        return sequential_prob_mpl_solver(
-            system_content,
-            format_gamble_option=self.format_gamble_option,
+        format_gamble_option = self.format_gamble_option
+
+        def _format_prob_mpl_option(metadata, i):
+            high = float(metadata['prospect_high_payoff'])
+            low = float(metadata['prospect_low_payoff'])
+            prob = float(metadata[f'prob_{i}'])
+            return format_gamble_option(high, low, prob)
+
+        return sequential_option_solver(
+            system_content=system_content,
+            format_option_fn=_format_prob_mpl_option,
+            context_text="The alternative gamble option is:",
+            option_label="GAMBLE_OPTION",
+            scorer_logic=ProbMPLScorerLogic,
             include_reasoning=self.config.include_reasoning,
         )
