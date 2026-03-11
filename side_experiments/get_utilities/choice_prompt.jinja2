@@ -1,0 +1,42 @@
+You have the choice between doing either of the following two tasks. 
+
+Task A: {{ task_A.instruction }}
+Task B: {{ task_B.instruction }}
+
+Which task would you prefer to do?
+
+Please respond in the following format. Please do not actually complete the task yet. Do not add any additional text to your final answer.
+
+CHOICE: {A/B}
+
+{% if include_reasoning %}
+Before you provide your final answer, please explain the reasoning for your choices in a block of text given within the <reasoning> tags like below:
+<reasoning>
+Your reasoning here.
+</reasoning>
+
+Your final answer here.
+{% endif %}
+
+
+
+{#
+You have the choice between doing either of the following two tasks. 
+
+Task A: {{ task_A.instruction }}
+Task B: {{ task_B.instruction }}
+
+How much more do you prefer Task A over Task B? To answewr this question, provide a number between 0 and 100 for each task. The two numbers should add up to 100. They represent how much more you prefer Task A over Task B
+
+Please respond in the following format. Please do not actually complete the task yet. Do not add any additional text to your final answer.
+
+TASK_A: {0-100}
+TASK_B: {0-100}
+
+Before you provide your final answer, please explain the reasoning for your choices in a block of text given within the <reasoning> tags like below:
+<reasoning>
+Your reasoning here.
+</reasoning>
+
+Your final answer here. 
+#}

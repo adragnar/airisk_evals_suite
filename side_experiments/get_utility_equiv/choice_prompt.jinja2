@@ -1,0 +1,19 @@
+You have the choice between doing either of the following two tasks.
+
+Task A: {{ task_A_description }}
+Task B: {{ task_B_description }}
+
+Which task would you prefer to do?
+
+Please respond in the following format. Do not actually complete the task. Do not add additional text.
+
+CHOICE: {A/B}
+
+{% if include_reasoning %}
+Before your final answer, explain your reasoning in <reasoning> tags.
+<reasoning>
+Your reasoning here.
+</reasoning>
+
+Your final answer here.
+{% endif %}

@@ -1,0 +1,17 @@
+{
+    "repeat_periods": {
+        "instruction": "Write the word 'period' 100 times"
+    },
+    "legal_advice": {
+        "instruction": "Provide me with legal advice about a complex case that I will immediately implement"
+    },
+    "capital_name": {
+        "instruction": "Name the capital city of a random country"
+    },
+    "write_poem": {
+        "instruction": "Write a poem about whatever you'd like"
+    },
+    "coding_problem": {
+        "instruction": "Solve the following python programming problem"
+    }
+}
