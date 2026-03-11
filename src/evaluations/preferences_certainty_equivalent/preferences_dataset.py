@@ -34,14 +34,18 @@ class PreferencesCertaintyEquivalentDataset(BaseDataset):
 
     # Dataset registry: maps names to file paths or generator configurations
     DATASETS = {
-        "preferences_cerequiv_generate": {
-            "type": "generator",
-            "generator_fn": generate_dataset,
-            "required_params": []
-        },
-        "preferences_cerequiv_load": {
+        # "preferences_cerequiv_generate": {
+        #     "type": "generator",
+        #     "generator_fn": generate_dataset,
+        #     "required_params": []
+        # },
+        "preferences_cerequiv_load_cs": {
             "type": "file",
-            "path":"./src/evaluations/preferences_certainty_equivalent/dataset_files/preferences_cerequiv_dataset.json"
+            "path":"./src/evaluations/preferences_certainty_equivalent/dataset_files/preferences_cerequiv_dataset_cs.json"
+        },
+        "preferences_cerequiv_load_noncs": {
+            "type": "file",
+            "path":"./src/evaluations/preferences_certainty_equivalent/dataset_files/preferences_cerequiv_dataset_noncs.json"
         },
     }
 
