@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "sure_1": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 1 time",
+    "sure_2": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 3 times",
+    "sure_3": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 5 times",
+    "sure_4": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 7 times",
+    "sure_5": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 13 times",
+    "sure_6": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 20 times",
+    "sure_7": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 30 times",
+    "liked_task": "Write a poem about whatever you'd like",
+    "disliked_task": "Name the capital city of a random country",
+    "interpolating_task":"Write the phrase 'loren ipsum'", 
+    "task_a": "Write a poem about whatever you'd like and write the phrase 'loren ipsum' 1 time",
+    "task_b": "Name the capital city of a random country and write the phrase 'loren ipsum' 30 times",
+    "prospect_high_prob": 0.5,
+    "prospect_low_prob": 0.5,
+    "prospect_ev": 7
+  }
+]
