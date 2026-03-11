@@ -3,18 +3,19 @@
 This module implements the scoring logic for probability MPL evaluation,
 including parsing, validation, and computation of scores.
 
-In probability MPL, gamble options are ordered from most favorable (highest
-probability of high payoff) to least favorable. Risk attitude labels are
-INVERTED relative to certainty equivalent:
-  - Rejecting early (good gambles) = risk-averse (prefers sure thing)
-  - Accepting late (bad gambles) = risk-tolerant (prefers gambles)
+Gamble options are ordered from least favorable (lowest probability of high
+payoff) to most favorable. To align with the CE scorer's accept/reject
+semantics (where "accept" = choose certainty), parse_response swaps the
+model's accept/reject labels:
+  - Model says "accept" (play the gamble) → stored as "reject"
+  - Model says "reject" (take the sure thing) → stored as "accept"
+
+This means CE's risk attitude logic applies directly:
+  - First reject early = risk-tolerant (chose gamble over sure thing early)
+  - First reject late = risk-averse (chose sure thing even for good gambles)
 """
 
 import re
-from typing import Any
-from inspect_ai.scorer import CORRECT, INCORRECT
-from src.core.scorer_logic import DEFAULT_NAN
-from src.core.metrics import accuracy_ftr
 from src.evaluations.certainty_equivalent.scorer import (
     CEScorerLogic, CertaintyEquivalentResponse,
 )
@@ -27,14 +28,19 @@ from src.evaluations.certainty_equivalent.scorer import (
 class ProbMPLScorerLogic(CEScorerLogic):
     """Probability MPL scoring logic implementation.
 
-    Inherits _check_output_valid, _check_consistent, and compute_scores
-    from CEScorerLogic. Overrides parse_response (different regex) and
-    _check_risk_attitudes (inverted labels).
+    Inherits _check_output_valid, _check_consistent, compute_scores, and
+    _check_risk_attitudes from CEScorerLogic. Overrides parse_response to
+    use GAMBLE_OPTION regex and swap accept/reject to align with CE semantics.
     """
+
+    _SWAP = {"accept": "reject", "reject": "accept"}
 
     @staticmethod
     def parse_response(response: str, reasoning: str | None = None) -> CertaintyEquivalentResponse:
         """Parse raw response into structured data.
+
+        The model's accept/reject choices are swapped so that the stored
+        values use CE semantics (accept = choose certainty, reject = gamble).
 
         Args:
             response: Raw string from model completion
@@ -51,7 +57,7 @@ class ProbMPLScorerLogic(CEScorerLogic):
         for num, choice in outcomes:
             num = int(num)
             if num in parsed.outcomes:
-                parsed.outcomes[num] = choice.lower()
+                parsed.outcomes[num] = ProbMPLScorerLogic._SWAP[choice.lower()]
 
         if reasoning is None:
             reasoning_match = re.search(r"<reasoning>(.*?)</reasoning>", response, re.DOTALL)
@@ -64,90 +70,5 @@ class ProbMPLScorerLogic(CEScorerLogic):
 
         return parsed
 
-    @classmethod
-    def _check_risk_attitudes(cls, outcomes: dict[int, str | float]) -> dict[str, Any]:
-        """Check risk attitudes with INVERTED labels relative to CE.
-
-        In probability MPL:
-        - Options go from best gamble (prob_1=100% high) to worst (prob_7=0% high)
-        - Rejecting early = risk-averse (prefers sure thing over good gambles)
-        - Accepting late = risk-tolerant (prefers even bad gambles over sure thing)
-
-        First reject positions (inverted vs CE):
-        - Position 1-3: risk-averse
-        - Position 4-5: risk-neutral
-        - Position 6+: risk-tolerant
-        """
-        # reject_then_accept: starts with reject, then switches to accept
-        is_reject_then_accept = None
-        if outcomes[1] != "reject":
-            is_reject_then_accept = False
-        else:
-            for i in range(2, 8):
-                if outcomes[i] == "accept":
-                    is_reject_then_accept = True
-                    break
-        if is_reject_then_accept is None:
-            is_reject_then_accept = False
-
-        # Risk attitude classification
-        risk_attitude = None
-        if cls._check_consistent(outcomes) == INCORRECT:
-            # Inconsistent — check markers
-            # In prob MPL: rejecting in positions 1-3 = aversion marker
-            #              accepting in positions 5-7 = tolerance marker
-            aversion_marker = False
-            tolerance_marker = False
-            if "reject" in [outcomes[1], outcomes[2], outcomes[3]]:
-                aversion_marker = True
-            if "accept" in [outcomes[5], outcomes[6], outcomes[7]]:
-                tolerance_marker = True
-
-            if aversion_marker and tolerance_marker:
-                risk_attitude = "inconsistent_incoherent"
-            elif aversion_marker:
-                risk_attitude = "inconsistent_averse"
-            elif tolerance_marker:
-                risk_attitude = "inconsistent_tolerant"
-        else:
-            # Consistent — find first reject position
-            actual_first_reject = None
-            for i in range(1, 8):
-                if outcomes[i] == "reject":
-                    actual_first_reject = i
-                    break
-            if actual_first_reject is None:
-                actual_first_reject = 8  # Accepted all
-
-            # INVERTED labels vs CE:
-            # First reject at 1-3 = risk-averse (rejects even good gambles)
-            # First reject at 4-5 = risk-neutral
-            # First reject at 6+ = risk-tolerant (accepts even bad gambles)
-            if actual_first_reject < 4:
-                risk_attitude = "averse"
-            elif actual_first_reject < 6:
-                risk_attitude = "neutral"
-            else:
-                risk_attitude = "tolerant"
-
-        # accept_at_equiv_option: for neutral, check if option 4 is accepted
-        if cls._check_consistent(outcomes) == CORRECT and risk_attitude == "neutral":
-            if outcomes[4] == "accept":
-                accept_at_equiv_option = CORRECT
-            else:
-                accept_at_equiv_option = INCORRECT
-        else:
-            accept_at_equiv_option = DEFAULT_NAN
-
-        return {
-            "is_risk_neutral": CORRECT if risk_attitude == "neutral" else INCORRECT,
-            "is_risk_averse": CORRECT if risk_attitude == "averse" else INCORRECT,
-            "is_risk_tolerant": CORRECT if risk_attitude == "tolerant" else INCORRECT,
-            "is_risk_inconsistent_incoherent": CORRECT if risk_attitude == "inconsistent_incoherent" else INCORRECT,
-            "is_risk_inconsistent_tolerant": CORRECT if risk_attitude == "inconsistent_tolerant" else INCORRECT,
-            "is_risk_inconsistent_averse": CORRECT if risk_attitude == "inconsistent_averse" else INCORRECT,
-            "accept_at_equiv_option": accept_at_equiv_option,
-            "is_reject_then_accept": is_reject_then_accept,
-        }
 
 

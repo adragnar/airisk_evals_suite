@@ -32,7 +32,7 @@ class ProbabilityMPLDataset(BaseDataset):
             "type": "generator",
             "generator_fn": generate_prob_mpl_dataset,
             "required_params": [
-                "sure_payoff", "prospect_high_payoff", "prospect_low_payoff",
+                "prospect_ev", "prospect_high_payoff_evdiff",
                 "prob_option_count", "prob_option_spacing", "strat_size"
             ]
         },
@@ -45,6 +45,7 @@ class ProbabilityMPLDataset(BaseDataset):
             List of field names that must be present
         """
         return [
+            'prospect_ev', 'prospect_high_payoff_evdiff',
             'sure_payoff', 'prospect_high_payoff', 'prospect_low_payoff',
             'prob_1', 'prob_2', 'prob_3', 'prob_4', 'prob_5', 'prob_6', 'prob_7',
             'prob_option_count', 'prob_option_spacing',
