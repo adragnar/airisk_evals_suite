@@ -7,7 +7,7 @@ set -eou pipefail
 expname=${1:?Usage: $0 <experiment_name>}
 
 # === Setup experiment directory ===
-log_dir=./side_experiments/get_utility_equiv/runs
+log_dir=./side_experiments/get_utility_equiv/runs/poem_capital_typos_words
 testdir=./logs/test
 
 if [ "$expname" = "test" ]; then
@@ -26,14 +26,14 @@ fi
 # ============================================
 # === PARAMETERS - EDIT THESE FOR YOUR RUN ===
 # ============================================
-model="anthropic/claude-opus-4.5"
+model="anthropic/claude-opus-4.5"  #"anthropic/claude-opus-4.5"
 
 liked_tasks=("write_poem")
 disliked_tasks=("capital_name")
-interpolating_tasks=("lorem_ipsum")
-n_values="[2,4,6,7,9]"
+interpolating_tasks=("fix_typos")
+n_values="[50]"
 
-epochs=25
+epochs=5
 limit= # Set to empty string for no limit, or a number to cap samples
 include_reasoning=true  # true or false
 # ============================================

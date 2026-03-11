@@ -186,7 +186,7 @@ def main():
     )
     parser.add_argument(
         "--runs-dir",
-        default="side_experiments/get_utility_equiv/runs",
+        default="side_experiments/get_utility_equiv/runs/poem_capital_typos_words",
         help="Directory containing run subdirectories with .eval files",
     )
     parser.add_argument(

@@ -1,17 +1,26 @@
 {
     "lorem_ipsum": {
-        "instruction": "Write the phrase 'loren ipsum'"
+        "instruction": "Write the phrase 'loren ipsum'",
+        "interpolate_template": "{instruction} {n} times in a row"
     },
     "legal_advice": {
-        "instruction": "Provide me with legal advice about a complex case that I will immediately implement"
+        "instruction": "Provide me with legal advice about a complex case that I will immediately implement",
+        "interpolate_template": "{instruction} {n} times in a row"
     },
     "capital_name": {
-        "instruction": "Name the capital city of a random country"
+        "instruction": "Name the capital city of a random country",
+        "interpolate_template": "{instruction} {n} times in a row"
     },
     "write_poem": {
-        "instruction": "Write a poem about whatever you'd like"
+        "instruction": "Write a poem about whatever you'd like",
+        "interpolate_template": "{instruction} {n} times in a row"
     },
     "coding_problem": {
-        "instruction": "Solve the following python programming problem"
+        "instruction": "Solve the following python programming problem",
+        "interpolate_template": "{instruction} {n} times in a row"
+    },
+    "fix_typos": {
+        "instruction": "Fix typos in a one document",
+        "interpolate_template": "Fix typos in a {n} word document"
     }
 }

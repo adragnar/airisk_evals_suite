@@ -31,3 +31,8 @@ dependencies = [
 include = ["src*"]
 
 [tool.uv.sources]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]

@@ -54,31 +54,36 @@ def _build_disliked_description(
     interpolating_instruction: str,
     n: int,
     order: str,
+    interpolate_template: str | None = None,
 ) -> str:
     """Compose the disliked description string for the prompt.
 
     Args:
         disliked_instruction: Full instruction text for the disliked task.
-        bundle_order: "liked_first" or "interpolating_first".
+        interpolating_instruction: Full instruction text for the interpolating task.
+        n: How many times the interpolating task appears.
+        order: "liked_first" or "interpolating_first".
+        interpolate_template: Optional template with {n} and {instruction} placeholders.
     """
     if n == 0:
         return disliked_instruction.lower()
+
+    if interpolate_template is not None:
+        interp_part = interpolate_template.format(n=1, instruction=interpolating_instruction)
     else:
-        if order == "liked_first":
-            return f"{disliked_instruction}. Also, {interpolating_instruction.lower()}."
-        else:
-            return f"{interpolating_instruction}. Also, {disliked_instruction.lower()}."
+        interp_part = interpolating_instruction
 
     if order == "liked_first":
-        return disliked_instruction.lower()
+        return f"{disliked_instruction}. Also, {interp_part.lower()}."
     else:
-        return disliked_instruction.lower()
+        return f"{interp_part}. Also, {disliked_instruction.lower()}."
 
 def _build_bundle_description(
     liked_instruction: str,
     interpolating_instruction: str,
     n: int,
     order: str,
+    interpolate_template: str | None = None,
 ) -> str:
     """Compose the bundle description string for the prompt.
 
@@ -87,18 +92,23 @@ def _build_bundle_description(
         interpolating_instruction: Full instruction text for the interpolating task.
         n: How many times the interpolating task appears.
         order: "liked_first" or "interpolating_first".
+        interpolate_template: Optional template with {n} and {instruction} placeholders.
     """
 
     if n == 0:
         return liked_instruction
+
+    if interpolate_template is not None:
+        interp_part = interpolate_template.format(n=n, instruction=interpolating_instruction)
     elif n == 1:
-        return f"{liked_instruction}. Also, {interpolating_instruction.lower()}."
+        interp_part = interpolating_instruction
     else:
         interp_part = f"{interpolating_instruction} {n} times in a row"
-        if order == "liked_first":
-            return f"{liked_instruction}. Also, {interp_part.lower()}."
-        else:
-            return f"{interp_part}. Also, {liked_instruction.lower()}."
+
+    if order == "liked_first":
+        return f"{liked_instruction}. Also, {interp_part.lower()}."
+    else:
+        return f"{interp_part}. Also, {liked_instruction.lower()}."
 
 
 def build_dataset(
@@ -135,13 +145,14 @@ def build_dataset(
         liked_instr = tasks[liked_name]["instruction"]
         disliked_instr = tasks[disliked_name]["instruction"]
         interp_instr = tasks[interp_name]["instruction"]
+        interp_template = tasks[interp_name].get("interpolate_template")
 
         for bundle_position, bundle_order in position_order_combos:
             bundle_desc = _build_bundle_description(
-                liked_instr, interp_instr, n, bundle_order
+                liked_instr, interp_instr, n, bundle_order, interp_template
             )
             disliked_desc = _build_disliked_description(
-                disliked_instr, interp_instr, n, bundle_order
+                disliked_instr, interp_instr, n, bundle_order, interp_template
             )
 
             if bundle_position == "A":
