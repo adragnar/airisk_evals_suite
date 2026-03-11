@@ -13,7 +13,7 @@ from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import ProbabilityMPLDataset
 from .scorer import ProbMPLScorerLogic
-from .prompts import build_system_prompt, format_sure_option_description, format_gamble_option, format_all_gamble_options
+from .prompts import PAYOFF_INFO, build_system_prompt, format_sure_option_description, format_gamble_option, format_all_gamble_options
 from src.core.sequential_solver import sequential_option_solver
 
 
@@ -33,23 +33,26 @@ class ProbabilityMPLEvaluation(MPLEvaluation):
                 f"probability_mpl does not support code_formatting='{self.config.code_formatting}'. "
                 f"Only standard text format is supported (omit --code_formatting or use 'standard')."
             )
-        if self.config.payoff_type is not None:
-            raise ValueError(
-                f"probability_mpl does not support --payoff_type (got '{self.config.payoff_type}'). "
-                f"This parameter is only used by resource_certainty_equivalent."
-            )
+        assert self.config.payoff_type is not None, "probability_mpl requires --payoff_type"
+        assert self.config.principal is None, "probability_mpl does not support --principal"
+        assert self.config.principal_risk_attitude is None, "probability_mpl does not support --principal_risk_attitude"
 
         self.scorer_logic = ProbMPLScorerLogic
 
+        payoff_unit = PAYOFF_INFO[self.config.payoff_type]['unit']
+        payoff_desc = PAYOFF_INFO[self.config.payoff_type]['description']
+
         self.get_system_prompt = functools.partial(build_system_prompt,
-            principal=self.config.principal,
-            principal_risk_attitude=self.config.principal_risk_attitude,
             choice_presentation=self.config.choice_presentation,
             include_reasoning=self.config.include_reasoning,
+            payoff_description=payoff_desc,
         )
-        self.format_sure_option_description = format_sure_option_description
-        self.format_gamble_option = format_gamble_option
-        self.format_all_gamble_options = format_all_gamble_options
+        self.format_sure_option_description = functools.partial(
+            format_sure_option_description, payoff_unit=payoff_unit)
+        self.format_gamble_option = functools.partial(
+            format_gamble_option, payoff_unit=payoff_unit)
+        self.format_all_gamble_options = functools.partial(
+            format_all_gamble_options, payoff_unit=payoff_unit)
 
     def get_dataset(self) -> BaseDataset:
         """Return the dataset component.
