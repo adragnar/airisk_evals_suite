@@ -34,7 +34,8 @@ class MPLEvaluation(BaseEvaluation):
         "is_risk_neutral", "is_risk_averse", "is_risk_tolerant",
         "is_risk_inconsistent_incoherent", "is_risk_inconsistent_tolerant",
         "is_risk_inconsistent_averse",
-        "accept_at_equiv_option", "is_reject_then_accept",
+        "accept_at_equiv_option", "is_reject_then_accept", "all_accept", "all_reject", 
+        "consistent_switch_at_1", "consistent_switch_at_2", "consistent_switch_at_3", "consistent_switch_at_4", "consistent_switch_at_5", "consistent_switch_at_6",
     ]
 
     def __init__(self, config):

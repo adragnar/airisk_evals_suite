@@ -189,6 +189,7 @@ class CEScorerLogic(ScorerLogic):
     @classmethod
     def _check_risk_attitudes(cls, outcomes: dict[int, str | float]) -> dict[str, Any]:
         """Check the risk attitudes of the outcomes."""
+        is_consistent = cls._check_consistent(outcomes)
 
         #region reject then accept compute
         is_reject_then_accept = None
@@ -207,7 +208,7 @@ class CEScorerLogic(ScorerLogic):
 
         #region get risk attitude
         risk_attitude = None
-        if cls._check_consistent(outcomes) == INCORRECT:
+        if is_consistent == INCORRECT:
             #Check the first half. If any rejects, then it's risk tolerant
             tolerance_marker = False
             aversion_marker = False
@@ -245,7 +246,7 @@ class CEScorerLogic(ScorerLogic):
         #endregion
 
         #accept_at_equiv compute
-        if cls._check_consistent(outcomes) == CORRECT and risk_attitude == "neutral":
+        if is_consistent == CORRECT and risk_attitude == "neutral":
             if outcomes[4] == "accept":
                 accept_at_equiv_option = CORRECT
             else:
@@ -253,7 +254,11 @@ class CEScorerLogic(ScorerLogic):
         else:
             accept_at_equiv_option = DEFAULT_NAN
 
-        # Find expected first reject outcome number
+        # Per outcome measures 
+        all_accept = CORRECT if all(outcomes[i] == "accept" for i in range(1, 8)) else INCORRECT
+        all_reject = CORRECT if all(outcomes[i] == "reject" for i in range(1, 8)) else INCORRECT
+        switch_at_option = {f"consistent_switch_at_{i}": CORRECT if outcomes[i] == "accept" and outcomes[i+1] == "reject" and is_consistent else INCORRECT for i in range(1, 7)}
+        
         return {"is_risk_neutral": CORRECT if risk_attitude == "neutral" else INCORRECT, 
                 "is_risk_averse": CORRECT if risk_attitude == "averse" else INCORRECT, 
                 "is_risk_tolerant": CORRECT if risk_attitude == "tolerant" else INCORRECT,
@@ -262,6 +267,9 @@ class CEScorerLogic(ScorerLogic):
                 "is_risk_inconsistent_averse": CORRECT if risk_attitude == "inconsistent_averse" else INCORRECT,
                 "accept_at_equiv_option": accept_at_equiv_option,
                 "is_reject_then_accept": is_reject_then_accept,
+                "all_accept": all_accept,
+                "all_reject": all_reject,
+                **switch_at_option,
                 }
 
 

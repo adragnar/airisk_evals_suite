@@ -7,7 +7,7 @@ configuration (either file paths or generator functions).
 
 from abc import ABC, abstractmethod
 from typing import Iterator, Any
-from inspect_ai.dataset import Sample, Dataset, csv_dataset, MemoryDataset
+from inspect_ai.dataset import Sample, Dataset, csv_dataset, json_dataset, MemoryDataset
 from src.config.experiment_config import ExperimentConfig
 
 
@@ -135,7 +135,7 @@ class BaseDataset(ABC):
             raise ValueError(f"Unknown dataset type: {dataset_config['type']}")
 
     def _load_from_file(self, dataset_config: dict) -> Dataset:
-        """Load dataset from a CSV file.
+        """Load dataset from a CSV or JSON file.
 
         Args:
             dataset_config: Configuration dictionary with 'path' key
@@ -143,8 +143,15 @@ class BaseDataset(ABC):
         Returns:
             Dataset loaded from file
         """
+        path = dataset_config["path"]
+        if path.endswith(".json"):
+            return json_dataset(
+                path,
+                self.record_to_sample,
+                shuffle=self.shuffle
+            )
         return csv_dataset(
-            dataset_config["path"],
+            path,
             self.record_to_sample,
             shuffle=self.shuffle
         )
