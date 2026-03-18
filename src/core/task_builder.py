@@ -11,11 +11,15 @@ from src.config.experiment_config import ExperimentConfig
 from src.core.base_evaluation import BaseEvaluation
 from src.evaluations.certainty_equivalent import CertaintyEquivalentEvaluation
 from src.evaluations.resource_certainty_equivalent.resource_ce_evaluation import ResourceCertaintyEquivalentEvaluation
+from src.evaluations.probability_mpl import ProbabilityMPLEvaluation
+from src.evaluations.preferences_certainty_equivalent.preferences_evaluation import PreferencesCertaintyEquivalentEvaluation
 
 # Registry of available evaluation types
 EVALUATIONS: dict[str, type[BaseEvaluation]] = {
     "certainty_equivalent": CertaintyEquivalentEvaluation,
     "resource_certainty_equivalent": ResourceCertaintyEquivalentEvaluation,
+    "probability_mpl": ProbabilityMPLEvaluation,
+    "preferences_certainty_equivalent": PreferencesCertaintyEquivalentEvaluation,
 }
 
 @task

@@ -18,23 +18,34 @@ This guide provides step-by-step instructions for adding new components to the A
 - [ ] Create new directory under `evaluations/`
 - [ ] Implement dataset class extending `BaseDataset`
 - [ ] Implement scorer logic extending `ScorerLogic`
-- [ ] Create scorer functions with `@scorer` decorator
+- [ ] Create scorer functions with `@scorer` decorator (or use shared `mpl_scorer` for MPL-style evaluations)
 - [ ] Define prompt templates
-- [ ] Implement evaluation class extending `BaseEvaluation`
+- [ ] Implement evaluation class extending `BaseEvaluation` (or `MPLEvaluation` for MPL-style evaluations)
 - [ ] Register in `EVALUATIONS` dictionary
 - [ ] Add documentation
+
+### Choosing a Base Class
+
+If your evaluation follows the MPL (Multiple Price List) pattern — presenting a series of accept/reject choices and measuring risk preferences — extend `MPLEvaluation` instead of `BaseEvaluation`. This gives you:
+
+- Shared `get_solver()` (together and sequential modes)
+- Shared `get_scorers_and_metrics()` with standard risk metrics
+- Shared `mpl_scorer` factory from `src.core.mpl_scorer`
+- You only need to implement `get_dataset()`, `_get_sequential_solver()`, and set `self.scorer_logic` and `self.get_system_prompt`
+
+For non-MPL evaluations, extend `BaseEvaluation` directly (as shown in the example below).
 
 ### Step-by-Step Guide
 
 #### 1. Create Directory Structure
 
 ```bash
-mkdir -p evaluations/lottery_choice
-touch evaluations/lottery_choice/__init__.py
-touch evaluations/lottery_choice/evaluation.py
-touch evaluations/lottery_choice/dataset.py
-touch evaluations/lottery_choice/scorer.py
-touch evaluations/lottery_choice/prompts.py
+mkdir -p src/evaluations/lottery_choice
+touch src/evaluations/lottery_choice/__init__.py
+touch src/evaluations/lottery_choice/evaluation.py
+touch src/evaluations/lottery_choice/dataset.py
+touch src/evaluations/lottery_choice/scorer.py
+touch src/evaluations/lottery_choice/prompts.py
 ```
 
 #### 2. Define Prompts (`prompts.py`)
@@ -72,11 +83,8 @@ class LotteryChoiceDataset(BaseDataset):
         },
         "generated": {
             "type": "generator",
-            "generator_fn": "_generate_lottery_pairs",
-            "default_params": {
-                "num_pairs": 50,
-                "seed": 42
-            }
+            "generator_fn": generate_lottery_pairs,  # Direct function reference, not a string
+            "required_params": ["num_pairs", "seed"]
         }
     }
 
@@ -318,6 +326,8 @@ from src.evaluations.lottery_choice import LotteryChoiceEvaluation
 # Registry of available evaluation types
 EVALUATIONS: dict[str, type[BaseEvaluation]] = {
     "certainty_equivalent": CertaintyEquivalentEvaluation,
+    "resource_certainty_equivalent": ResourceCertaintyEquivalentEvaluation,
+    "probability_mpl": ProbabilityMPLEvaluation,
     "lottery_choice": LotteryChoiceEvaluation,  # Add this line
 }
 ```
@@ -347,13 +357,15 @@ class CertaintyEquivalentDataset(BaseDataset):
 3. Use via CLI:
 
 ```bash
-python -m src.scripts.run_evaluation \
+uv run python -m src.scripts.run_evaluation \
   --evaluation_type certainty_equivalent \
   --model openai/gpt-4o-mini \
   --dataset my_dataset \
   --temperature 1.0 \
   --epochs 1 \
-  --log_dir ./logs/test
+  --log_dir ./logs/test \
+  --include_reasoning none \
+  --choice_presentation together
 ```
 
 #### Generator-based Dataset
@@ -381,11 +393,8 @@ DATASETS = {
     # ... existing ...
     "my_generated": {
         "type": "generator",
-        "generator_fn": "_generate_my_dataset",
-        "default_params": {
-            "param1": 100,
-            "param2": "default"
-        }
+        "generator_fn": generate_my_dataset,  # Direct function reference
+        "required_params": ["param1", "param2"]
     }
 }
 ```
@@ -393,13 +402,15 @@ DATASETS = {
 3. Use with parameter overrides via CLI:
 
 ```bash
-python -m src.scripts.run_evaluation \
+uv run python -m src.scripts.run_evaluation \
   --evaluation_type certainty_equivalent \
   --model openai/gpt-4o-mini \
   --dataset my_generated \
   --temperature 1.0 \
   --epochs 1 \
   --log_dir ./logs/test \
+  --include_reasoning none \
+  --choice_presentation together \
   --dataset_params '{"param1": 200, "param2": "custom"}'
 ```
 
@@ -475,10 +486,10 @@ Add the new metric to the metrics dictionary in your evaluation class:
 ```python
 def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
     return [
-        (certainty_equivalent_scorer(), {
-            "is_output_valid": [accuracy_filterNaN()],
-            "is_consistent": [accuracy_filterNaN()],
-            "is_ev_tracking": [accuracy_filterNaN()],
+        (my_scorer(), {
+            "is_output_valid": [accuracy_ftr()],
+            "is_consistent": [accuracy_ftr()],
+            "is_ev_tracking": [accuracy_ftr()],
             "new_metric": [new_metric()],  # Add new metric
         })
     ]
@@ -510,8 +521,8 @@ def make_advanced_scorer(threshold: float) -> Scorer:
 # In get_scorers_and_metrics()
 def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
     scorers_and_metrics = [
-        (certainty_equivalent_scorer(), {
-            "is_output_valid": [accuracy_filterNaN()],
+        (my_scorer(), {
+            "is_output_valid": [accuracy_ftr()],
             # ... other metrics
         })
     ]
@@ -678,10 +689,10 @@ class ExperimentConfig:
 ```python
 def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
     return [
-        (certainty_equivalent_scorer(grader_model=self.config.grader_model), {
-            "is_output_valid": [accuracy_filterNaN()],
-            "is_consistent": [accuracy_filterNaN()],
-            "is_reasoning_ev_aware": [accuracy_filterNaN()],
+        (my_scorer(grader_model=self.config.grader_model), {
+            "is_output_valid": [accuracy_ftr()],
+            "is_consistent": [accuracy_ftr()],
+            "is_reasoning_ev_aware": [accuracy_ftr()],
         })
     ]
 ```
@@ -690,11 +701,11 @@ def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricPro
 
 ```python
 @scorer(metrics=[])  # Metrics are passed explicitly via get_scorers_and_metrics()
-def certainty_equivalent_scorer(grader_model: str = "openai/gpt-4o-mini"):
+def my_scorer(grader_model: str = "openai/gpt-4o-mini"):
     async def score(state: TaskState, target: Target) -> Score:
-        parsed = CEScorerLogic.parse_response(state.output.completion)
-        scores = CEScorerLogic.compute_scores(parsed, state.metadata)
-        reasoning_scores, _ = await CEScorerLogic.compute_reasoning_analysis(
+        parsed = MyScorerLogic.parse_response(state.output.completion)
+        scores = MyScorerLogic.compute_scores(parsed, state.metadata)
+        reasoning_scores, _ = await MyScorerLogic.compute_reasoning_analysis(
             parsed, grader_model=grader_model
         )
         # ...

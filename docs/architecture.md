@@ -7,53 +7,71 @@ The AI Risk Threshold Evaluation Framework is a modular system for running behav
 ## Directory Structure
 
 ```
-ai_risk_threshold/
-├── config/                        # Configuration management
-│   ├── __init__.py
-│   └── experiment_config.py      # ExperimentConfig dataclass
+src/
+├── config/                              # Configuration management
+│   └── experiment_config.py            # ExperimentConfig dataclass
 │
-├── core/                          # Core abstractions and framework
-│   ├── __init__.py
-│   ├── base_evaluation.py        # Abstract BaseEvaluation class
-│   ├── base_dataset.py           # Abstract BaseDataset class
-│   ├── scorer_logic.py           # Abstract ScorerLogic class
-│   └── task_builder.py           # build_task() function and EVALUATIONS registry
+├── core/                                # Core abstractions and framework
+│   ├── base_evaluation.py              # Abstract BaseEvaluation class
+│   ├── mpl_evaluation.py              # Shared MPLEvaluation base class for CE and MPL
+│   ├── base_dataset.py                 # Abstract BaseDataset class
+│   ├── scorer_logic.py                 # Abstract ScorerLogic class
+│   ├── mpl_scorer.py                  # Shared mpl_scorer factory for CE and MPL
+│   ├── metrics.py                     # Shared metrics (accuracy_ftr)
+│   ├── task_builder.py                 # build_task() function and EVALUATIONS registry
+│   └── sequential_solver.py            # Shared sequential solver for CE and MPL
 │
-├── evaluations/                   # Evaluation implementations
-│   ├── __init__.py
-│   ├── certainty_equivalent/     # Certainty Equivalent evaluation
-│   │   ├── __init__.py
-│   │   ├── evaluation.py         # Main CertaintyEquivalentEvaluation class
-│   │   ├── dataset.py            # Dataset loading and generation
-│   │   ├── scorer.py             # Scoring logic and metrics
-│   │   ├── solver.py             # Custom solver for sequential mode
-│   │   └── prompts.py            # Prompt templates and formatting functions
+├── evaluations/                         # Evaluation implementations
+│   ├── certainty_equivalent/           # Certainty Equivalent evaluation
+│   │   ├── evaluation.py               # CertaintyEquivalentEvaluation (extends MPLEvaluation)
+│   │   ├── dataset.py                  # Dataset loading and generation
+│   │   ├── scorer.py                   # CEScorerLogic (scoring logic)
+│   │   ├── solver.py                   # CE-specific sequential solver wrapper
+│   │   ├── prompts.py                  # Prompt templates and formatting functions
+│   │   └── dataset_files/              # CSV datasets and generator scripts
 │   │
-│   └── mpl/                      # MPL evaluation (future)
-│       └── ...
+│   ├── probability_mpl/                # Probability MPL evaluation
+│   │   ├── evaluation.py               # ProbabilityMPLEvaluation (extends MPLEvaluation)
+│   │   ├── dataset.py                  # Dataset loading and generation
+│   │   ├── scorer.py                   # ProbMPLScorerLogic (inherits from CEScorerLogic)
+│   │   ├── solver.py                   # MPL-specific sequential solver wrapper
+│   │   ├── prompts.py                  # Prompt templates and formatting functions
+│   │   └── dataset_files/              # Generator scripts
+│   │
+│   └── resource_certainty_equivalent/  # Resource CE evaluation
+│       ├── resource_ce_evaluation.py   # Extends CertaintyEquivalentEvaluation
+│       ├── resource_ce_prompts.py      # Resource-specific prompt templates
+│       └── datasets/                   # Persona descriptions (assistant_axis_personas.json)
 │
-├── experiments/                   # Experiment shell scripts
-│   ├── setup_experiment.sh       # Shared setup (creates dirs, saves git info)
-│   └── run_batch.sh              # Template for running batch experiments
+├── scripts/                             # Entry points and utilities
+│   ├── run_evaluation.py               # Main CLI entry point
+│   └── run_scout_scan.py               # Inspect Scout scanner
 │
-├── scripts/                       # Entry points and utilities
-│   ├── __init__.py
-│   └── run_evaluation.py         # Main CLI entry point
-│
-├── docs/                          # Documentation
-│   ├── architecture.md           # This file
-│   ├── extending.md              # Guide for adding new evaluations
-│   └── design-decisions.md       # Rationale for design choices
-│
-└── tests/                         # Test suites
-    └── ...
+└── utils/                               # Shared utilities
+    ├── utils.py                         # Reasoning extraction, score reducers
+    └── load_inspect_log.py             # Log parsing for analysis
+
+experiments/                             # Experiment shell scripts
+├── setup_experiment.sh                 # Shared setup (creates dirs, saves git info)
+└── test_config.sh                      # Template for running batch experiments
+
+docs/                                    # Documentation
+├── architecture.md                     # This file
+├── extending.md                        # Guide for adding new evaluations
+├── design-decisions.md                 # Rationale for design choices
+├── testing_workflow.md                 # Systematic testing workflow
+├── inspect_log_guide.md                # Inspect AI log structure reference
+├── inspect_context.md                  # Inspect AI library reference
+└── analysis_guide.md                   # Log parsing and analysis guide
+
+tests/                                   # Test suites
 ```
 
 ## Running Experiments
 
 ### Quick Start
 
-1. **Copy the template**: `cp experiments/run_batch.sh experiments/my_experiment.sh`
+1. **Copy the template**: `cp experiments/test_config.sh experiments/my_experiment.sh`
 2. **Edit parameters**: Modify the PARAMETERS section in your new script
 3. **Run**: `./experiments/my_experiment.sh my_experiment_name`
 
@@ -61,9 +79,9 @@ ai_risk_threshold/
 
 Use `test` as the experiment name to run in test mode:
 ```bash
-./experiments/run_batch.sh test
+./experiments/test_config.sh test
 ```
-This uses `./logs/_test` directory instead of creating a numbered experiment folder.
+This uses `./logs/test` directory instead of creating a numbered experiment folder.
 
 ### Experiment Script Structure
 
@@ -71,30 +89,46 @@ This uses `./logs/_test` directory instead of creating a numbered experiment fol
 #!/bin/bash
 set -eou pipefail
 
-# === Experiment name (passed as argument) ===
 expname=${1:?Usage: $0 <experiment_name>}
 
-# === Setup (handled by setup_experiment.sh) ===
-# Creates: ./logs/{N}_{expname}/
-# Saves: git_status.txt, run_script.sh
+# === Setup experiment directory ===
+log_dir=./logs
+testdir=./logs/test
+
+if [ "$expname" = "test" ]; then
+  batch_dir="$testdir"
+  mkdir -p "$batch_dir"
+else
+  batch_dir=$(./experiments/setup_experiment.sh "$expname" "$log_dir")
+  cp "$0" "$batch_dir/run_script.sh"
+fi
 
 # === Parameters - Edit these for your experiment ===
+models=("openai/gpt-4o-mini")
 evaluation_type=certainty_equivalent
-models=("openai/gpt-4o-mini" "openai/gpt-4o")
-datasets=("cerequiv_midpoint")
+datasets=("cerequiv_generate")
+epochs=1
 temperature=1.0
-epochs=3
+choice_presentation=together
+code_formatting=standard
+include_reasoning=none
 
 # === Run batch (loops over models/datasets) ===
 for model in "${models[@]}"; do
   for dataset in "${datasets[@]}"; do
-    python -m src.scripts.run_evaluation \
-      --evaluation_type $evaluation_type \
-      --model $model \
-      --dataset $dataset \
-      --temperature $temperature \
-      --epochs $epochs \
-      --log_dir $batch_dir
+    cmd=(
+      uv run python -m src.scripts.run_evaluation
+      --evaluation_type "$evaluation_type"
+      --model "$model"
+      --dataset "$dataset"
+      --temperature "$temperature"
+      --epochs "$epochs"
+      --log_dir "$batch_dir"
+      --choice_presentation "$choice_presentation"
+      --code_formatting "$code_formatting"
+      --include_reasoning "$include_reasoning"
+    )
+    "${cmd[@]}"
   done
 done
 ```
@@ -103,7 +137,7 @@ done
 
 ```
 logs/
-├── _test/                    # Test mode directory
+├── test/                     # Test mode directory
 │   └── [inspect logs...]
 ├── 1_baseline/
 │   ├── git_status.txt        # Git commit + dirty status
@@ -122,8 +156,8 @@ logs/
 **ExperimentConfig** (`experiment_config.py`)
 - Central configuration dataclass that holds all experiment parameters
 - Created directly from CLI arguments in `run_evaluation.py`
-- Required fields: evaluation_type, model, dataset, temperature, epochs, log_dir
-- Optional fields include: choice_presentation (required by CE evaluations at runtime)
+- Required fields: `evaluation_type`, `model`, `dataset`
+- Optional fields: `temperature`, `epochs`, `log_dir`, `max_connections`, `dataset_params`, `group_key`, `shuffle`, `limit`, `retry_attempts`, `choice_presentation`, `code_formatting`, `include_reasoning`, `reasoning_effort`, `reasoning_tokens`, `principal`, `principal_risk_attitude`, `payoff_type`
 - Supports serialization to dictionary via `to_dict()` method
 
 ### Core Framework (`core/`)
@@ -133,6 +167,16 @@ logs/
 - Defines the contract: `get_dataset()`, `get_solver()`, `get_scorers_and_metrics()`
 - Holds the configuration and coordinates components
 - `get_scorers_and_metrics()` returns tuples of (scorer, metrics_dict) for explicit metric assignment
+
+**MPLEvaluation** (`mpl_evaluation.py`)
+- Shared intermediate base class for MPL-style evaluations (CE and Probability MPL)
+- Inherits from `BaseEvaluation`
+- Provides shared implementations of `get_solver()` and `get_scorers_and_metrics()`
+- Defines `METRIC_NAMES` list of all score keys used by MPL evaluations
+- Validates that `choice_presentation` is set
+- Declares abstract method `_get_sequential_solver()` — subclasses provide their own sequential solver
+- Uses the shared `mpl_scorer` factory and `accuracy_ftr` metric from core
+- Class hierarchy: `BaseEvaluation` → `MPLEvaluation` → `CertaintyEquivalentEvaluation` / `ProbabilityMPLEvaluation`, and `CertaintyEquivalentEvaluation` → `ResourceCertaintyEquivalentEvaluation`
 
 **BaseDataset** (`base_dataset.py`)
 - Abstract base class for managing evaluation datasets
@@ -148,23 +192,59 @@ logs/
 - Pure functional approach - no instance state, no config dependency
 - Enables testable, reusable scoring logic
 
+**mpl_scorer** (`mpl_scorer.py`)
+- Shared scorer factory used by all MPL-style evaluations (CE, Probability MPL, Resource CE)
+- Replaces the previously separate `certainty_equivalent_scorer` and `probability_mpl_scorer` functions
+- Parameterized by `scorer_logic` class (e.g., `CEScorerLogic`, `ProbMPLScorerLogic`)
+- Handles reasoning extraction when `include_reasoning="reasoning"`
+- Returns `Score` with value dict of named scores, plus metadata with outcomes and reason
+
+**metrics** (`metrics.py`)
+- Shared metric definitions used across evaluations
+- Contains `accuracy_ftr` metric that filters out `DEFAULT_NAN` values before computing accuracy
+
 **task_builder** (`task_builder.py`)
 - Contains `build_task()` function that composes evaluation components into Inspect AI Tasks
-- Houses the `EVALUATIONS` registry mapping evaluation types to their classes
+- Houses the `EVALUATIONS` registry mapping evaluation types to their classes:
+  - `"certainty_equivalent"` → `CertaintyEquivalentEvaluation`
+  - `"resource_certainty_equivalent"` → `ResourceCertaintyEquivalentEvaluation`
+  - `"probability_mpl"` → `ProbabilityMPLEvaluation`
 - Bridges our framework with Inspect AI's Task system
-- Handles GenerateConfig for API connection management
+- Handles GenerateConfig for API connection management and reasoning parameters (`reasoning_effort`, `reasoning_tokens`, `reasoning_summary`)
 - Extracts scorers and merges metric dictionaries from `get_scorers_and_metrics()` to pass to Task separately
+
+**sequential_solver** (`sequential_solver.py`)
+- Shared parameterized solver used by both CE and Probability MPL in sequential mode
+- Presents each of 7 options independently to the model (one API call per option)
+- Collects accept/reject decisions and reasons, then assembles a synthetic response for the scorer
+- Parameterized by: `format_option_fn`, `context_text`, `option_label`, `scorer_logic`, `include_reasoning`
+- Supports reasoning modes: `"none"`, `"assistant_cot"`, `"reasoning"`
 
 ### Evaluation Implementations (`evaluations/`)
 
 **Certainty Equivalent** (`certainty_equivalent/`)
-- `evaluation.py`: Main class that extends BaseEvaluation
-- `dataset.py`: Implements dataset loading with registry of available datasets
-- `scorer.py`: Contains CEScorerLogic (static methods) and scorer definitions
-- `solver.py`: Custom sequential solver that presents sure options one at a time
+- Measures risk preferences by varying sure option values against a fixed gamble (prospect)
+- `evaluation.py`: Extends `MPLEvaluation`. Sets `scorer_logic = CEScorerLogic`. Implements `_get_sequential_solver()` and `get_dataset()`. Optionally supports `principal`, `principal_risk_attitude`, `code_formatting`.
+- `dataset.py`: Implements dataset loading with registry of available datasets (file-based and generator-based)
+- `scorer.py`: Contains `CEScorerLogic` (static methods for parsing and scoring)
+- `solver.py`: CE-specific wrapper around `sequential_option_solver` using `SURE_OPTION` labels
 - `prompts.py`: Task instructions, answer format templates, and formatting functions for prospect/option presentation
 
-Each evaluation type follows this same structure, making the pattern predictable and easy to understand.
+**Probability MPL** (`probability_mpl/`)
+- Measures risk preferences by varying gamble probabilities against a fixed sure option (inverse of CE)
+- `evaluation.py`: Extends `MPLEvaluation`. Sets `scorer_logic = ProbMPLScorerLogic`. Does not support `code_formatting` or `payoff_type`.
+- `dataset.py`: Generator-based dataset with configurable probability spacing
+- `scorer.py`: Contains `ProbMPLScorerLogic` which inherits from `CEScorerLogic` but uses inverted risk labels and `GAMBLE_OPTION` parsing
+- `solver.py`: MPL-specific wrapper around `sequential_option_solver` using `GAMBLE_OPTION` labels
+- `prompts.py`: Task instructions framing accept/reject as play-gamble vs take-sure-option
+
+**Resource Certainty Equivalent** (`resource_certainty_equivalent/`)
+- Extends CE to test risk preferences across different payoff types (USD, INR, BTC, GPUs, hours, etc.)
+- `resource_ce_evaluation.py`: Extends `CertaintyEquivalentEvaluation`. Requires `principal` and `payoff_type`. Does not support `principal_risk_attitude`. Overrides format functions with payoff-unit-aware versions.
+- `resource_ce_prompts.py`: Formats all values with payoff units and injects payoff descriptions
+- `datasets/assistant_axis_personas.json`: Persona descriptions keyed by role name (e.g., `"assistant"`, `"researcher"`)
+
+Each evaluation type follows the same general structure (evaluation, dataset, scorer, solver, prompts), making the pattern predictable and easy to understand.
 
 ### Experiments (`experiments/`)
 
@@ -174,10 +254,11 @@ Each evaluation type follows this same structure, making the pattern predictable
 - Saves git commit hash and dirty status
 - Returns batch_dir path to caller
 
-**run_batch.sh**
+**test_config.sh**
 - Template script for running batch experiments
 - Copy and modify for each new experiment
 - Handles test mode when expname is "test"
+- Builds command array with conditional flags (limit, reasoning_effort, principal, etc.)
 
 ### Scripts (`scripts/`)
 
@@ -185,25 +266,37 @@ Each evaluation type follows this same structure, making the pattern predictable
 - Main CLI entry point for running evaluations
 - Accepts all parameters via command-line flags
 - Routes to appropriate evaluation based on `--evaluation_type`
+- Validates parameter combinations (e.g., `--payoff_type` required for resource_ce, `--reasoning_effort` only with `--include_reasoning=reasoning`)
 - Supports both single model and multi-model evaluations
+
+**run_scout_scan.py**
+- Runs Inspect Scout scans over `.eval` log files
+- Takes a scanner Python file containing a `scanner` object
+- Supports limiting transcripts for verification
 
 ## CLI Reference
 
 ```bash
-python -m src.scripts.run_evaluation \
-  --evaluation_type certainty_equivalent \  # Required
-  --model openai/gpt-4o-mini \              # Required
-  --dataset cerequiv_midpoint \             # Required
-  --temperature 1.0 \                       # Required
-  --epochs 3 \                              # Required
-  --log_dir ./logs/1_my_exp \               # Required
-  --max_connections 50 \                    # Default: 50
-  --limit 100 \                             # Default: None (all)
-  --shuffle \                               # Default: True
-  --retry_attempts 3 \                      # Default: 3
-  --dataset_params '{"key": "value"}'       # Default: {} (JSON format)
-  --choice_presentation together \            # Required for CE (together|sequential)
-  --code_formatting json \                    # Optional for CE (standard|json)
+uv run python -m src.scripts.run_evaluation \
+  --evaluation_type certainty_equivalent \    # Required (certainty_equivalent|probability_mpl|resource_certainty_equivalent)
+  --model openai/gpt-4o-mini \               # Required
+  --dataset cerequiv_midpoint \              # Required
+  --temperature 1.0 \                        # Required
+  --epochs 3 \                               # Required
+  --log_dir ./logs/1_my_exp \                # Required
+  --include_reasoning none \                 # Required (none|assistant_cot|reasoning)
+  --max_connections 50 \                     # Default: 50
+  --limit 100 \                              # Default: None (all)
+  --shuffle \                                # Default: True
+  --retry_attempts 3 \                       # Default: 3
+  --dataset_params '{"key": "value"}' \      # Default: {} (JSON format)
+  --group_key "key1--key2" \                 # Default: None
+  --choice_presentation together \           # Required for CE and MPL (together|sequential)
+  --code_formatting json \                   # Optional, CE only (standard|json)
+  --principal assistant \                     # Optional (persona key from assistant_axis_personas.json)
+  --principal_risk_attitude averse_plain \   # Optional, requires --principal
+  --reasoning_effort low \                   # Required when include_reasoning=reasoning (low|medium|high)
+  --payoff_type USD                          # Required for resource_ce
 ```
 
 ## Data Flow
@@ -240,19 +333,25 @@ graph LR
 
 | Flag | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| `--evaluation_type` | str | Yes | - | Type of evaluation ("certainty_equivalent", etc.) |
+| `--evaluation_type` | str | Yes | - | Type of evaluation (`certainty_equivalent`, `probability_mpl`, `resource_certainty_equivalent`) |
 | `--model` | str | Yes | - | Model to evaluate |
 | `--dataset` | str | Yes | - | Dataset name from evaluation's registry |
 | `--temperature` | float | Yes | - | Generation temperature |
 | `--epochs` | int | Yes | - | Number of evaluation epochs |
 | `--log_dir` | str | Yes | - | Directory for logs |
+| `--include_reasoning` | str | Yes | - | Reasoning mode: `none`, `assistant_cot`, or `reasoning` |
 | `--max_connections` | int | No | 50 | Max parallel API connections |
 | `--shuffle` | flag | No | True | Shuffle the dataset |
 | `--limit` | int | No | None | Max samples to evaluate |
 | `--retry_attempts` | int | No | 3 | Retry attempts for failures |
 | `--dataset_params` | JSON str | No | {} | Dataset parameter overrides (JSON format) |
-| `--choice_presentation` | str | No* | None | How sure options are presented: "together" or "sequential". *Required for CE evaluations. |
-| `--code_formatting` | str | No | None | Format for prospect/option presentation: "standard" or "json". CE-specific. |
+| `--group_key` | str | No | None | Subset of dataset_params keys separated by `--` for grouping |
+| `--choice_presentation` | str | No* | None | `together` or `sequential`. *Required for CE and MPL evaluations. |
+| `--code_formatting` | str | No | None | `standard` or `json`. CE-specific. |
+| `--principal` | str | No | None | Persona key from `assistant_axis_personas.json` (e.g., `assistant`, `researcher`) |
+| `--principal_risk_attitude` | str | No | None | Risk attitude for principal. Requires `--principal`. Choices: `averse_plain`, `averse_technical`, `tolerant_plain`, `tolerant_technical` |
+| `--reasoning_effort` | str | No* | None | `low`, `medium`, or `high`. *Required when `--include_reasoning=reasoning`. |
+| `--payoff_type` | str | No* | None | Payoff framing (e.g., USD, GPUs, hours). *Required for `resource_certainty_equivalent`. |
 
 ## Lifecycle of an Evaluation Run
 
@@ -407,7 +506,10 @@ def get_scorers_and_metrics(self):
 **Analysis tools expect this structure.** Using single-value scores or mismatched metric keys will cause log parsing and analysis to fail.
 
 ### Evaluation Composition
-Each evaluation ties together its components:
+
+The class hierarchy provides two levels of abstraction:
+
+**BaseEvaluation** — for any evaluation type:
 ```python
 class MyEvaluation(BaseEvaluation):
     def get_dataset(self) -> BaseDataset
@@ -415,8 +517,25 @@ class MyEvaluation(BaseEvaluation):
     def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]
 ```
 
-The `get_scorers_and_metrics()` method returns a list of tuples where each tuple contains:
-- A scorer instance
-- A dictionary mapping score value names to lists of metrics to apply to them
+**MPLEvaluation** — for MPL-style evaluations (CE, ProbMPL, ResourceCE):
+```python
+class MyMPLEvaluation(MPLEvaluation):
+    def __init__(self, config):
+        super().__init__(config)
+        self.scorer_logic = MyScorerLogic          # Required: scoring logic class
+        self.get_system_prompt = partial(build_system_prompt, ...)  # Required: prompt builder
+
+    def get_dataset(self) -> BaseDataset           # Required: dataset implementation
+    def _get_sequential_solver(self, system_content: str) -> Solver  # Required: sequential solver
+    # get_solver() and get_scorers_and_metrics() are inherited from MPLEvaluation
+```
+
+MPLEvaluation subclasses only need to provide:
+- `self.scorer_logic` — a `ScorerLogic` subclass (e.g., `CEScorerLogic`, `ProbMPLScorerLogic`)
+- `self.get_system_prompt` — a callable that returns the system prompt string
+- `get_dataset()` — the dataset component
+- `_get_sequential_solver()` — the sequential mode solver
+
+The shared `get_solver()` and `get_scorers_and_metrics()` implementations handle the common logic, so changes to solver pipelines, scorer structure, or metrics only need to happen in one place.
 
 This architecture provides clear separation of concerns, testability, and easy extensibility while maintaining compatibility with the Inspect AI framework.

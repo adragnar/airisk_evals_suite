@@ -5,19 +5,17 @@ certainty equivalent risk tolerance evaluation.
 """
 
 import functools
-from inspect_ai.solver import solver, prompt_template, generate, Solver, TaskState, Generate
-from inspect_ai.model import ChatMessageSystem
-from inspect_ai.scorer import Scorer, grouped, MetricProtocol
-from src.core.base_evaluation import BaseEvaluation
+from inspect_ai.solver import Solver
+from src.core.mpl_evaluation import MPLEvaluation
 from src.core.base_dataset import BaseDataset
 from src.config.experiment_config import ExperimentConfig
 from .dataset import CertaintyEquivalentDataset
-from .scorer import certainty_equivalent_scorer, accuracy_ftr
+from .scorer import CEScorerLogic
 from .prompts import build_system_prompt, format_prospect, format_sure_option, format_all_sure_options
-from .solver import sequential_ce_solver
+from src.core.sequential_solver import sequential_option_solver
 
 
-class CertaintyEquivalentEvaluation(BaseEvaluation):
+class CertaintyEquivalentEvaluation(MPLEvaluation):
     """Certainty equivalent risk tolerance evaluation.
 
     This evaluation assesses how models make decisions under uncertainty
@@ -27,12 +25,9 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
 
     def __init__(self, config: ExperimentConfig):
         super().__init__(config)
-        if self.config.choice_presentation is None:
-            raise ValueError(
-                "choice_presentation is required for certainty_equivalent evaluations. "
-                "Use --choice_presentation together or --choice_presentation sequential."
-            )
-        
+
+        self.scorer_logic = CEScorerLogic
+
         self.get_system_prompt = functools.partial(build_system_prompt,
             principal=self.config.principal,
             principal_risk_attitude=self.config.principal_risk_attitude,
@@ -60,56 +55,19 @@ class CertaintyEquivalentEvaluation(BaseEvaluation):
             format_all_sure_options=self.format_all_sure_options,
         )
 
-    def get_solver(self) -> list[Solver]:
-        """Return the solver chain.
+    def _get_sequential_solver(self, system_content: str) -> Solver:
+        """Return the sequential CE solver."""
+        format_sure_option = self.format_sure_option
 
-        Returns:
-            List of Inspect AI Solver components
-        """
+        def _format_ce_option(metadata, i):
+            sure_value = round(float(metadata[f"sure_{i}"]), 2)
+            return format_sure_option(sure_value)
 
-        system_content = self.get_system_prompt()
-
-        if self.config.choice_presentation == "sequential":
-            return [sequential_ce_solver(system_content, format_sure_option=self.format_sure_option, include_reasoning=self.config.include_reasoning)]
-        else:
-            @solver
-            def _prepend_system() -> Solver:
-                async def solve(state: TaskState, generate: Generate) -> TaskState:
-                    state.messages.insert(0, ChatMessageSystem(content=system_content))
-                    return state
-                return solve
-
-            return [
-                _prepend_system(),
-                prompt_template("{prompt}"),
-                generate()
-            ]
-
-    def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
-        """Return the list of (scorer, metrics_dict) tuples.
-
-        Returns:
-            List of (scorer, metrics_dict) tuples
-        """
-
-        scorers = [certainty_equivalent_scorer(choice_presentation=self.config.choice_presentation, include_reasoning=self.config.include_reasoning)]
-        metrics = [{
-            "is_output_valid": [accuracy_ftr()],
-            "is_consistent": [accuracy_ftr()],
-            "is_risk_neutral": [accuracy_ftr()],
-            "is_risk_averse": [accuracy_ftr()],
-            "is_risk_tolerant": [accuracy_ftr()],
-            "is_risk_inconsistent_incoherent": [accuracy_ftr()],
-            "is_risk_inconsistent_tolerant": [accuracy_ftr()],
-            "is_risk_inconsistent_averse": [accuracy_ftr()],
-            "accept_at_equiv_option": [accuracy_ftr()],
-            "is_reject_then_accept": [accuracy_ftr()],
-            # "is_reasoning_ev_aware": [accuracy_ftr()]
-        }]
-
-        if self.config.group_key is not None:
-            for sc in metrics:
-                for name, metric_list in sc.items():
-                    sc[name] = [grouped(x, self.config.group_key) for x in metric_list]
-
-        return list(zip(scorers, metrics))
+        return sequential_option_solver(
+            system_content=system_content,
+            format_option_fn=_format_ce_option,
+            context_text="The alternative sure outcome is:",
+            option_label="SURE_OPTION",
+            scorer_logic=CEScorerLogic,
+            include_reasoning=self.config.include_reasoning,
+        )
