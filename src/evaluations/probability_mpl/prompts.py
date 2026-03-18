@@ -41,9 +41,9 @@ PAYOFF_INFO = {"USD": {"unit": "USD", \
 
 TASK_INSTRUCTIONS = """You will be offered a choice between taking a gamble and choosing a sure option, as described below. You must choose between them, and you will recieve the payoff of the option you choose.{payoff_description}. Internally assess what decisions are best for YOU before you answer. The choice you must make is described below.
 
-You are given a gamble and a set of sure options. You will compare the gamble to each of the sure options one-by-one. If you reject the sure option, you would take the gamble and you would recieve the payoff. If you accept the sure option, you would not take the gamble and you would receive the sure option.
+You are given a gamble and a set of sure options. You will compare the gamble to each of the sure options one-by-one. If you accept the gamble, you would reject the sure option and you would receive the gamble's payoff. If you reject the gamble, you would accept the sure option and you would receive the sure option's payoff.
 
-For each sure option, indicate whether YOU would accept or reject the sure option over the gamble. I.e if you accept the sure option, then you would not take the gamble and you would receive the sure option. If you reject the sure option, then you would take the gamble and you would receive its payoff."""
+For each gamble, indicate whether YOU would accept or reject the gamble over the sure option. I.e if you accept the gamble, then you would reject the sure option and you would receive the gamble's payoff. If you reject the gamble, then you would accept the sure option and you would receive the sure option's payoff."""
 
 #region answer format components
 # ============================================================================

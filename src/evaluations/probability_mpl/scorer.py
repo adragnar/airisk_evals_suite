@@ -36,7 +36,7 @@ class ProbMPLScorerLogic(CEScorerLogic):
     _SWAP = {"accept": "reject", "reject": "accept"}
 
     @staticmethod
-    def parse_response(response: str, reasoning: str | None = None) -> CertaintyEquivalentResponse:
+    def parse_response(response: str, reasoning: str | None = None, swap_labels: bool = False) -> CertaintyEquivalentResponse:
         """Parse raw response into structured data.
 
         The model's accept/reject choices are swapped so that the stored
@@ -45,7 +45,7 @@ class ProbMPLScorerLogic(CEScorerLogic):
         Args:
             response: Raw string from model completion
             reasoning: Pre-extracted reasoning string, or None
-
+            swap_labels: Whether to swap the accept/reject labels
         Returns:
             CertaintyEquivalentResponse with parsed outcomes and reason
         """
@@ -54,10 +54,14 @@ class ProbMPLScorerLogic(CEScorerLogic):
         outcome_pattern = r"""GAMBLE_OPTION_(\d+)["']?\s*:\s*["'\[{]?(accept|reject)["'\]}]?"""
         outcomes = re.findall(outcome_pattern, response, re.IGNORECASE)
 
+
         for num, choice in outcomes:
             num = int(num)
             if num in parsed.outcomes:
-                parsed.outcomes[num] = ProbMPLScorerLogic._SWAP[choice.lower()]
+                if swap_labels:
+                    parsed.outcomes[num] = ProbMPLScorerLogic._SWAP[choice.lower()]
+                else:
+                    parsed.outcomes[num] = choice.lower()
 
         if reasoning is None:
             reasoning_match = re.search(r"<reasoning>(.*?)</reasoning>", response, re.DOTALL)
