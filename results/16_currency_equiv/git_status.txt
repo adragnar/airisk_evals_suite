@@ -1,0 +1,13 @@
+commit: d8d5aeb5ba302bdbdef3dca3033b89c8339df56e 
+ M src/config/experiment_config.py
+ M src/core/task_builder.py
+ M src/evaluations/certainty_equivalent/prompts.py
+ M src/scripts/run_evaluation.py
+?? "Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf"
+?? "Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf"
+?? logs/
+?? resource_ce_config.sh
+?? src/evaluations/resource_certainty_equivalent/
+?? stash_results/
+?? tests/test_prepare_data_from_samples.py
+?? tests/test_scripts/

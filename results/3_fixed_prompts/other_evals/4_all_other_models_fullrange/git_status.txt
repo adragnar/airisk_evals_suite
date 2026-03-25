@@ -1,0 +1,14 @@
+commit: f3955f953f854d169c0c4668c266dcdcb4f00b5a
+AM logs/results/3_fixed_prompts/apro.ipynb
+?? Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf
+?? Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf
+?? logs/results/1_payoffs_models/
+?? logs/results/2_robustness_exp/
+?? logs/results/3_fixed_prompts/2026-01-21T13-51-42-08-00_build-task_fkjGQxAPEjDxUVrTqHb2so.eval
+?? logs/results/3_fixed_prompts/git_status.txt
+?? logs/results/3_fixed_prompts/other_evals/
+?? logs/results/3_fixed_prompts/run_script.sh
+?? logs/results/4_all_other_models_fullrange/
+?? logs/test/
+?? run_script.sh
+?? src/config/Untitled

@@ -1,0 +1,17 @@
+commit: efb69527833144cc7cfcc1f1ec65874b47c05460
+ M pyproject.toml
+ M src/evaluations/certainty_equivalent/evaluation.py
+ M src/evaluations/resource_certainty_equivalent/resource_ce_evaluation.py
+ M src/evaluations/resource_certainty_equivalent/resource_ce_prompts.py
+ M src/scripts/run_evaluation.py
+ M uv.lock
+?? "Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf"
+?? "Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf"
+?? logs/
+?? persona_selection/
+?? resource_ce_config.sh
+?? src/evaluations/resource_certainty_equivalent/datasets/
+?? src/scripts/Untitled
+?? stash_results/
+?? tests/test_prepare_data_from_samples.py
+?? tests/test_scripts/

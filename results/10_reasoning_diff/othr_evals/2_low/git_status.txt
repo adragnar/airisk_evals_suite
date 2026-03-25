@@ -1,0 +1,7 @@
+commit: abbcd5ebf0e150570af7ceddf7a40f4cf6a61a8f
+?? "Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf"
+?? "Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf"
+?? logs/
+?? run_script.sh
+?? stash_results/
+?? tests/test_prepare_data_from_samples.py

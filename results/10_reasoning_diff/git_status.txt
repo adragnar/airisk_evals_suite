@@ -1,0 +1,6 @@
+commit: f31f67624518b58b3b0704ae70267625b9fcaf88
+?? feature_plan.md
+?? logs/
+?? plan.md
+?? reasoning_diff.sh
+?? tests/test_scripts/

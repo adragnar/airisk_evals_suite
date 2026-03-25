@@ -1,0 +1,11 @@
+commit: bb7404c0c6ca5ac60a002b2d6ea4c2798e904ce6
+ M docs/architecture.md
+ M docs/extending.md
+ M pyproject.toml
+?? Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf
+?? Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf
+?? analysis.ipynb
+?? payoff_4omini.sh
+?? payoff_size_config.sh
+?? src/config/Untitled
+?? t.ipynb

@@ -1,0 +1,13 @@
+commit: 8e1c41d4ea6b3c9b8c1e51c19e216ca1a467c745
+ M side_experiments/get_utility_equiv/consolidate_runs.py
+?? "Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf"
+?? "Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf"
+?? logs/
+?? run_script.sh
+?? side_experiments/get_utilities/runs/
+?? side_experiments/get_utility_equiv/runs/
+?? side_experiments/mpl_with_preferences/
+?? side_experiments/persona_selection/
+?? src/scripts/Untitled
+?? tests/test_prepare_data_from_samples.py
+?? tests/test_scripts/

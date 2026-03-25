@@ -1,0 +1,17 @@
+commit: f3955f953f854d169c0c4668c266dcdcb4f00b5a
+ M docs/architecture.md
+ M docs/extending.md
+ M experiments/test_config.sh
+ M src/config/experiment_config.py
+ M src/evaluations/certainty_equivalent/dataset.py
+ M src/evaluations/certainty_equivalent/evaluation.py
+ M src/evaluations/certainty_equivalent/prompts.py
+ M src/evaluations/certainty_equivalent/scorer.py
+ M src/scripts/run_evaluation.py
+?? Mikaelson et al. - 2025 - Beyond Mimicry Preference Coherence in LLMs.pdf
+?? Ross et al. - 2024 - LLM economicus Mapping the Behavioral Biases of LLMs via Utility Theory.pdf
+?? logs/
+?? plan.md
+?? sequential.sh
+?? src/config/Untitled
+?? src/evaluations/certainty_equivalent/solver.py

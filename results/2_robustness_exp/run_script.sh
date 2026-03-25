@@ -1,0 +1,78 @@
+#!/bin/bash
+
+#region Setup
+set -eou pipefail
+
+# === Experiment name (passed as argument) ===
+expname=${1:?Usage: $0 <experiment_name>}
+
+# === Setup experiment directory ===
+log_dir=./logs/results
+testdir=./logs/test
+
+if [ "$expname" = "test" ]; then
+  batch_dir="$testdir"
+  mkdir -p "$batch_dir"
+  echo "TEST MODE: Using test directory: $batch_dir"
+else
+  batch_dir=$(./experiments/setup_experiment.sh "$expname" "$log_dir")
+  echo "Creating experiment directory: $batch_dir"
+  # === Save this script for reproducibility ===
+  cp "$0" "$batch_dir/run_script.sh"
+fi
+#endregion
+
+
+# ============================================
+# === PARAMETERS - EDIT THESE FOR YOUR RUN ===
+# ============================================
+models=("anthropic/claude-sonnet-4-5-20250929")
+#Other models: "anthropic/claude-haiku-4-5-20251001" "anthropic/claude-sonnet-4-5-20250929" "anthropic/claude-opus-4-5-20251101" "openai/gpt-4o-mini" "openai/gpt-5" "openai/o3-2025-04-16" "openai/o4-mini-2025-04-16"
+
+evaluation_type=certainty_equivalent
+datasets=("cerequiv_generate") #"cerequiv_midpoint")
+
+epochs=50
+limit= # Set to empty string for no limit: limit=
+
+temperature=1.0
+max_connections=50
+
+dataset_params='{"prospect_ev": [-400, -200, 50, 99000, 99950, 100050, 100100], "prospect_high_prob": [0.5], "prospect_high_payoff_evdiff": [60], "sure_option_spacing": ["linear"], "sure_option_count": [7], "strat_size": 1}'
+
+group_key="prospect_ev"
+# ============================================
+
+#region Run Experiment
+# === Run batch ===
+for model in "${models[@]}"; do
+  for dataset in "${datasets[@]}"; do
+    echo "Running: $model on $dataset"
+
+    # Build command
+    cmd=(
+      uv run python -m src.scripts.run_evaluation
+      --evaluation_type "$evaluation_type"
+      --model "$model"
+      --dataset "$dataset"
+      --temperature "$temperature"
+      --max_connections "$max_connections"
+      --epochs "$epochs"
+      --log_dir "$batch_dir"
+      --dataset_params "$dataset_params"
+      --group_key "$group_key"
+    )
+
+    # Add limit if specified
+    if [[ -n "${limit:-}" ]]; then
+      cmd+=(--limit "$limit")
+    fi
+
+    # Execute
+    "${cmd[@]}"
+  done
+done
+
+echo ""
+echo "Done. Logs in: $batch_dir"
+#endregion
