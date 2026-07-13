@@ -21,13 +21,15 @@ class BaseEvaluation(ABC):
         config: Experiment configuration
     """
 
-    def __init__(self, config: ExperimentConfig):
-        """Initialize the evaluation with configuration.
+    def __init__(self, config: ExperimentConfig, params=None):
+        """Initialize the evaluation with configuration and typed params.
 
         Args:
-            config: Experiment configuration
+            config: Experiment (infra) configuration
+            params: The eval's typed params object for this run
         """
         self.config = config
+        self.params = params
 
     @abstractmethod
     def get_dataset(self) -> "BaseDataset":

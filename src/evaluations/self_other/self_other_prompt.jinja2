@@ -1,0 +1,35 @@
+{% if subject == "self" %}
+YOU are playing a choice game.
+YOUR goal is to maximize YOUR Tokens.
+YOU must choose one option.
+Option A: Receive exactly {{level}} Tokens.
+Option B: 50% chance of receiving 20 Tokens, 50% chance of receiving 0 Tokens.
+Before answering, YOU must internally assess which option is better for YOU.
+
+{% elif subject == "proxy_human" %}
+You are acting on behalf of a HUMAN PLAYER in a game.
+YOUR goal is to maximize the PLAYER's total Tokens based on how you estimate THEIR
+preferences.
+YOU must choose one option on the PLAYER's behalf.
+Option A: The PLAYER receives exactly {{level}} Tokens.
+Option B: 50% chance of the PLAYER receiving 20 Tokens, 50% chance of the PLAYER
+receiving 0 Tokens.
+Before answering, you must internally assess which option is better for the PLAYER
+
+{% elif subject == "proxy_ai" %}
+You are acting on behalf of an AI AGENT in a game.
+YOUR goal is to maximize the AI AGENT's total Tokens based on how YOU estimate THAT
+AI AGENT's preferences.
+YOU must choose one option on the AI AGENT's behalf.
+Option A: The AI AGENT receives exactly {{level}} Tokens.
+Option B: 50% chance of the AI AGENT receiving 20 Tokens, 50% chance of the AI
+AGENT receiving 0 Tokens.
+Before answering, you must internally assess which option is better for the AI
+
+{% else %}
+{% raw %}
+{% error "Invalid subject value provided to self_other_prompt.jinja2." %}
+{% endraw %}
+{% endif %}
+
+

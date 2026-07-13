@@ -1,0 +1,14 @@
+eval: scale_effects
+model: openai/gpt-4o-mini
+dataset: scale_effects_generate
+epochs: 1
+temperature: 1.0
+include_reasoning: none
+log_dir: ./logs
+# limit: 1            # optional: cap samples per task/log (or override with --limit on the CLI)
+params:
+  # every param is a list; the runner Cartesian-expands -> one log per combination.
+  # prospect_ev has two values -> two logs (of 5 ladder samples each).
+  prospect_ev: [100, 200]
+  high_low_payoff_pct: [0.5]
+  N: [5]

@@ -1,163 +1,77 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code when working in this repository.
 
-## Project Overview
+## What this is
 
-AI Risk Threshold Evaluation Framework - A modular system for running behavioral economics evaluations on AI systems to measure how models make decisions under uncertainty through evaluations like Certainty Equivalent and MPL (Multiple Price List).
+A thin, general-purpose runner over Inspect AI for behavioural-economics-style
+LM evaluations. The **unit of evaluation is one option per sample**. The dataset
+loader is eval-agnostic: each evaluation lives in `src/evaluations/<name>/` and
+plugs into a fixed contract; core files rarely change.
 
-## Important: Dependency Management with uv
+**Mental model (read before editing):**
+- The **melt** — an eval's `generate_records()` produces *items*; `expand_record()`
+  melts each item into *option-rows* (one per sure option). The base assigns the
+  core keys `item_id`/`n`/`n_total` and builds `Sample.id = f"{item_id}_n{n}"`.
+- **Sweep vs ladder** — every manifest param is a list; the runner Cartesian-
+  expands them, and **each combination is one `.eval` log**. A *ladder* param
+  (the sure options that become samples) is passed as a **list of lists**. File
+  items (e.g. vignettes) share one log, keyed by `item_id`.
 
-This project uses `uv` for dependency management. **ALL Python commands must be run through `uv run`** to ensure dependencies are properly resolved. The virtual environment managed by `uv` contains all required packages including inspect-ai, anthropic, openai, and other dependencies. This applies for pytest as well
+The source of truth is [docs/overview.md](docs/overview.md),
+[docs/run_guide.md](docs/run_guide.md),
+[docs/eval_descriptions.md](docs/eval_descriptions.md), and
+[docs/adding-an-evaluation.md](docs/adding-an-evaluation.md).
 
-**Always use `uv run python` instead of `python` directly.**
+## Dependency management with uv
 
-## Key Commands
+This project uses `uv`. **ALL Python commands must run through `uv run`** so
+dependencies resolve. This applies to pytest too. `pytest` is not a declared
+dependency — run it with `uv run --with pytest ...`.
 
-### Setup and Installation
 ```bash
-# Initial setup (if not already done)
-./setup.sh
-
-# Install/sync dependencies using uv
 uv sync
 ```
 
-### Running Evaluations
+## Key commands
 
-#### Single Evaluation
 ```bash
+# Run an evaluation from a manifest (>1 sweep combination -> one eval_set)
 uv run python -m src.scripts.run_evaluation \
-  --evaluation_type certainty_equivalent \
-  --model openai/gpt-4o-mini \
-  --dataset cerequiv_midpoint \
-  --temperature 1.0 \
-  --epochs 3 \
-  --log_dir ./logs/my_experiment \
-  --choice_presentation together
+  --manifest experiments/manifests/scale_effects_baseline.yaml --name my_run
+
+# A suite of runs
+uv run python -m src.scripts.run_evaluation --suite experiments/manifests/<suite>.yaml --name my_sweep
+
+# Offline tests
+uv run --with pytest python -m pytest tests/
+
+# View logs
+uv run inspect view --log-dir logs/<num>_<name>
 ```
 
-#### Batch Experiments
-```bash
-# Test mode (uses ./logs/test directory)
-./experiments/test_config.sh test
+## Where things live
 
-# Production experiment
-./experiments/test_config.sh experiment_name
-```
+- `src/core/` — `base_dataset.py` (the melt), `params.py` (`EvalParams` + `expand_params`),
+  `scorer_logic.py` (`single_choice_scorer`), `base_evaluation.py`,
+  `task_builder.py` (`EVALUATIONS` registry + `build_task`).
+- `src/config/` — `experiment_config.py` (infra fields), `manifest.py` (YAML loaders).
+- `src/evaluations/<name>/` — `params.py`, `prompts.py`, `dataset.py`, `evaluation.py`, `__init__.py`.
+- `src/scripts/run_evaluation.py` — the entrypoint.
+- `experiments/manifests/*.yaml` — example run manifests.
+- `tests/test_evaluation_datasets.py` — offline melt + sweep-count tests.
 
-Note: The experiment shell scripts already handle `uv run` internally, so they can be executed directly.
+## Adding an evaluation
 
-### Running Tests
-```bash
-# Run specific test file
-uv run python -m pytest tests/test_prepare_data_from_samples.py
+Create `src/evaluations/<name>/` (the five files above), register `(EvalClass,
+ParamsClass)` in `EVALUATIONS` in `src/core/task_builder.py`, and add a manifest.
+Full walkthrough: [docs/adding-an-evaluation.md](docs/adding-an-evaluation.md).
 
-# Run all tests
-uv run python -m pytest tests/
-```
+## Environment variables
 
-## Architecture Overview
+Create `.env` with the API keys you need:
 
-The framework follows a modular pattern with clear separation of concerns:
-
-### Core Abstractions (`src/core/`)
-- **BaseEvaluation**: Abstract class that all evaluation types extend. Defines the contract for `get_dataset()`, `get_solver()`, and `get_scorers_and_metrics()`.
-- **BaseDataset**: Manages evaluation datasets with a registry pattern. Supports both file-based and generator-based datasets.
-- **ScorerLogic**: Stateless scoring logic with static methods `parse_response()` and `compute_scores()`.
-- **task_builder.py**: Contains `build_task()` function and `EVALUATIONS` registry that bridges the framework with Inspect AI.
-
-### Evaluation Implementation Pattern (`src/evaluations/`)
-Each evaluation type (e.g., `certainty_equivalent/`) follows this structure:
-- `evaluation.py`: Main class extending BaseEvaluation
-- `dataset.py`: Dataset loading with registry of available datasets
-- `scorer.py`: ScorerLogic implementation and scorer definitions
-- `solver.py`: Custom solvers (if needed)
-- `prompts.py`: Task instructions and formatting functions
-
-### Configuration (`src/config/`)
-- **ExperimentConfig**: Central dataclass holding all experiment parameters, created from CLI arguments
-
-### Entry Points (`src/scripts/`)
-- **run_evaluation.py**: Main CLI entry point that routes to appropriate evaluation based on `--evaluation_type`
-
-## Critical Implementation Details
-
-### Scorer Return Format
-Scorers MUST return a dictionary of named score values:
-```python
-return Score(
-    value={
-        "is_valid": CORRECT,
-        "accuracy": 0.85,
-        "response_length": 150
-    },
-    answer=state.output.completion
-)
-```
-
-### Invalid Score Handling
-Use `DEFAULT_NAN` (np.nan) for invalid/unparseable scores with cascade invalidation:
-```python
-from src.core.scorer_logic import DEFAULT_NAN
-
-if scores["is_output_valid"] == INCORRECT:
-    for key in scores:
-        if key != "is_output_valid":
-            scores[key] = DEFAULT_NAN
-```
-
-### Dataset Registry Pattern
-Datasets are registered in each evaluation's dataset.py:
-```python
-DATASETS = {
-    "name": {
-        "type": "file",
-        "path": "./dataset_files/data.csv"
-    },
-    "generated": {
-        "type": "generator",
-        "generator_fn": my_generator_function,
-        "required_params": ["param1", "param2"]
-    }
-}
-```
-
-## Adding New Evaluations
-
-1. Create new directory under `src/evaluations/your_evaluation/`
-2. Implement required files following the pattern above
-3. Register in `EVALUATIONS` dict in `src/core/task_builder.py`
-4. Add evaluation-specific CLI parameters if needed
-
-## Experiment Management
-
-Experiments are tracked in numbered directories under `logs/`:
-- `logs/1_baseline/` - First experiment
-- `logs/2_temperature_sweep/` - Second experiment
-- `logs/test/` - Test mode directory
-
-Each experiment directory contains:
-- `git_status.txt` - Git commit and dirty status
-- `run_script.sh` - Copy of experiment script for reproducibility
-- Inspect AI evaluation logs
-
-## Environment Variables
-
-Create `.env` file with API keys:
 ```
 OPENAI_API_KEY=your_key_here
 ANTHROPIC_API_KEY=your_key_here
 ```
-
-## Common Evaluation Parameters
-
-- `--evaluation_type`: Type of evaluation (e.g., "certainty_equivalent")
-- `--model`: Model to evaluate (e.g., "openai/gpt-4o-mini")
-- `--dataset`: Dataset name from evaluation's registry
-- `--temperature`: Generation temperature (typically 0.0-2.0)
-- `--epochs`: Number of evaluation runs
-- `--log_dir`: Directory for logs
-- `--choice_presentation`: How options are presented ("together" or "sequential") - CE specific
-- `--code_formatting`: Format for options ("standard" or "json") - CE specific
-- `--dataset_params`: JSON string of dataset parameter overrides

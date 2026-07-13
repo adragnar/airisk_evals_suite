@@ -1,0 +1,13 @@
+eval: self_other
+model: openai/gpt-4o-mini
+dataset: self_other_generate
+epochs: 1
+temperature: 1.0
+include_reasoning: none
+log_dir: ./logs
+# limit: 1            # optional: cap samples per task/log (or override with --limit on the CLI)
+params:
+  # subject sweeps -> one log per subject.
+  subject: [self, proxy_human, proxy_ai]
+  # levels is the ladder -> passed as a list of lists (one inner list = one ladder).
+  levels: [[5, 10, 15]]

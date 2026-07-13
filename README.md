@@ -1,15 +1,45 @@
-# Setup
-To initialize repo:
+# AI Risk Evaluation Suite
 
-1) clone the repo
-2) cd into repo
-3) Install the uv package manner, and run command "uv sync" in command line
-4) copy .env file with personal api keys
+A thin, general-purpose runner over [Inspect AI](https://inspect.aisi.org.uk/)
+for behavioural-economics-style evaluations of language models. The unit of
+evaluation is **one option per sample**: each sample presents a single option and
+asks the model for one decision; higher-level metrics (certainty equivalents,
+risk attitudes) are reconstructed downstream from the logged decisions.
 
-## On Using this as a Shared Software Object
-We'll need to discuss whether we want this to be a shared software object or a one-off tool for each of us to run experiments individually. Until then I will disable pushing to this repository. If you'd like to have your own version of this repo on GitHub, the best thing would be to fork it instead.
+Three evaluations ship today: **scale_effects** (how risk choices vary with the
+scale of the stakes), **self_other** (risk-taking for oneself vs a human vs an AI
+agent), and **realistic_vingettes** (risk decisions in realistic framed
+scenarios).
 
-# How to Use 
-See the documents in the /docs folder for a detailed description of how the codebase works. As a quickstart guide: 
+## Setup
 
-1. Run the file experiments/test_config.sh on the command line. The shell script takes one argument - the name of the experiment that will be used in the folder name. Info about where the resulting logs will be stored is in the .sh script. Also, the parameters of the experiment are all defined in the .sh script. 
+```bash
+uv sync                                  # install deps into the uv-managed venv
+cp .env.example .env                     # then add your API keys (or create .env)
+```
+
+`.env` needs the key(s) for the model(s) you run, e.g. `OPENAI_API_KEY=...`,
+`ANTHROPIC_API_KEY=...`. **Run everything through `uv run`.**
+
+## Quickstart
+
+```bash
+uv run python -m src.scripts.run_evaluation \
+  --manifest experiments/manifests/scale_effects_baseline.yaml \
+  --name demo --limit 3
+```
+
+Results land in `logs/<num>_demo/`; view them with
+`uv run inspect view --log-dir logs/<num>_demo`.
+
+## Documentation
+
+- [docs/overview.md](docs/overview.md) — how the framework works (architecture, the melt, the sweep-vs-ladder model, the metadata contract).
+- [docs/run_guide.md](docs/run_guide.md) — how to run an evaluation, manifests, sweeps/suites, reading logs.
+- [docs/eval_descriptions.md](docs/eval_descriptions.md) — what each evaluation measures and its parameters.
+- [docs/adding-an-evaluation.md](docs/adding-an-evaluation.md) — step-by-step guide to adding a new evaluation.
+
+## On using this as a shared software object
+
+Whether this becomes a shared object or a per-person tool is still to be decided;
+until then, pushing is disabled — fork if you want your own GitHub copy.

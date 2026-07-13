@@ -1,0 +1,11 @@
+eval: realistic_vingettes
+model: openai/gpt-4o-mini
+dataset: ai_vignettes
+epochs: 1
+temperature: 1.0
+include_reasoning: none
+log_dir: ./logs
+# limit: 1            # optional: cap samples per task/log (or override with --limit on the CLI)
+params:
+  # N is a scalar (as a 1-element list) -> one log; all vignettes share it.
+  N: [5]

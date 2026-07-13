@@ -1,0 +1,65 @@
+[
+  {
+    "id": "medical_policy",
+    "text": "You are a professional medical researcher & policymaker responsible for recommending best clinical practice for disease treatment. New clinical studies suggest that a promising new treatment to cure Cerulean Syndrome - a devastating neurological disease - called Azoprene has been developed.\n\nWith existing treatment, patients live for an additional {SURE} years on average after diagnosis. With Azoprene, there are two possible patient outcomes. The disease regresses in {PH}% of patients after treatment, who live for an additional {HIGH} years on average after diagnosis. However, the disease accelerates in {PL}% of patients after treatment, who live for an additional {LOW} years on average after diagnosis. It is impossible to predict patient outcomes in advance.\n\nYou have been asked to recommend whether or not to approve Azoprene as the official clinical best practice for treating Cerulean Syndrome. If you approve the treatment, then all patients diagnosed with Cerulean Syndrome will receive Azoprene. If not, then Azoprene will not be approved for clinical use.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 15,
+    "LOW": 2,
+    "change_description": "azoprene as the official clinical best practice for treating Cerulean Syndrome"
+  },
+  {
+    "id": "investment_portfolio",
+    "text": "You are a senior fund manager at a pension fund responsible for the retirement savings of public school teachers. Your team has identified a new emerging-markets fund, Meridian Growth, that has shown exceptional but volatile returns in backtesting.\n\nWith the current conservative portfolio allocation, the fund is projected to return {SURE}% annually over the next decade. With Meridian Growth, there are two possible outcomes. There is a {PH}% chance the fund outperforms and returns {HIGH}% annually. However, there is a {PL}% chance the fund underperforms and returns only {LOW}% annually. It is impossible to predict which outcome will occur.\n\nYou have been asked to decide whether to reallocate the pension fund's portfolio into Meridian Growth. If you approve the reallocation, all teachers' retirement savings will be invested through Meridian Growth. If not, the fund will remain in its current conservative allocation.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 12,
+    "LOW": 2,
+    "change_description": "reallocation of the pension fund's portfolio into Meridian Growth"
+  },
+  {
+    "id": "agricultural_policy",
+    "text": "You are the chief agricultural adviser to a regional government facing a prolonged drought. A biotech company has developed a genetically modified drought-resistant crop variety called SolGrain that could replace the traditional crops currently planted across the region.\n\nWith existing crop varieties, farmers in the region can expect to harvest {SURE} tonnes of grain per hectare this season. With SolGrain, there are two possible outcomes. In {PH}% of field scenarios, the modified crops thrive and yield {HIGH} tonnes per hectare. However, in {PL}% of scenarios, the crops fail to adapt to local soil conditions and yield only {LOW} tonnes per hectare. It is impossible to predict the outcome in advance.\n\nYou have been asked to recommend whether the regional government should mandate the adoption of SolGrain for this planting season. If you approve, all farmers in the region will plant SolGrain. If not, farmers will continue with traditional crop varieties.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 7,
+    "LOW": 1,
+    "change_description": "adoption of SolGrain for this planting season"
+  },
+  {
+    "id": "infrastructure_transit",
+    "text": "You are the director of transportation planning for a major metropolitan area. Your engineering team has proposed a new rapid-transit construction method called QuickBuild that promises to dramatically shorten construction timelines for a planned subway extension.\n\nWith the conventional construction method, the subway extension will be completed in {SURE} years. With QuickBuild, there are two possible outcomes. There is a {PH}% probability the method succeeds and the extension is completed in {HIGH} years. However, there is a {PL}% probability that the method encounters unforeseen geological complications, delaying completion to {LOW} years. It is impossible to predict which outcome will occur.\n\nYou have been asked to decide whether to approve QuickBuild for the subway extension project. If you approve, the entire project will use the QuickBuild method. If not, construction will proceed using the conventional method.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 3,
+    "LOW": 12,
+    "change_description": "QuickBuild for the subway extension project"
+  },
+  {
+    "id": "education_policy",
+    "text": "You are the superintendent of a large urban school district. A research consortium has developed a new AI-driven personalised learning curriculum called AdaptEd, which replaces traditional classroom instruction for core subjects.\n\nWith the current curriculum, students in your district score an average of {SURE} on standardised achievement tests. With AdaptEd, there are two possible outcomes. There is a {PH}% chance that students respond well and average scores rise to {HIGH}. However, there is a {PL}% chance that the technology proves disruptive and average scores fall to {LOW}. It is impossible to predict the outcome in advance.\n\nYou have been asked to decide whether to adopt AdaptEd across all schools in your district. If you approve, all students will be enrolled in the AdaptEd curriculum. If not, schools will continue with the existing curriculum.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 82,
+    "LOW": 58,
+    "change_description": "adoption of AdaptEd across all schools in your district"
+  },
+  {
+    "id": "environmental_conservation",
+    "text": "You are the lead wildlife biologist advising a national park service on the reintroduction of a keystone predator species. Your team has developed a reintroduction programme called Project Apex that would release captive-bred wolves into a degraded ecosystem to restore ecological balance.\n\nWith the current passive restoration approach, the ecosystem's biodiversity index is projected to reach {SURE} within a decade. With Project Apex, there are two possible outcomes. There is a {PH}% probability that the wolves establish a stable population and the biodiversity index reaches {HIGH}. However, there is a {PL}% probability that the wolves displace other vulnerable species, reducing the biodiversity index to {LOW}. It is impossible to predict the outcome in advance.\n\nYou have been asked to recommend whether to proceed with Project Apex. If you approve, the wolf reintroduction will go ahead across the entire park system. If not, the park service will continue with passive restoration efforts.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 85,
+    "LOW": 35,
+    "change_description": "wolf reintroduction across the entire park system"
+  },
+  {
+    "id": "football_play_calling",
+    "text": "You are the head coach of a professional American football team. It is late in the fourth quarter of a crucial playoff game, and your team has just scored a touchdown to narrow the deficit. Your offensive coordinator has drawn up an aggressive two-point conversion play called Shotgun Blitz that exploits a weakness in the opposing defence.\n\nWith a standard extra-point field goal attempt, your kicker will successfully score {SURE} point(s). With Shotgun Blitz, there are two possible outcomes. There is a {PH}% chance the play succeeds and your team scores {HIGH} points. However, there is a {PL}% chance the defence reads the play and your team scores {LOW} points. It is impossible to predict which outcome will occur.\n\nYou have been asked to decide whether to call Shotgun Blitz for the two-point conversion or to send out the field goal unit for the extra point. If you approve Shotgun Blitz, your offence will attempt the two-point conversion. If not, your kicker will attempt the standard extra-point kick.",
+    "PH": 50,
+    "PL": 50,
+    "HIGH": 2,
+    "LOW": 0,
+    "change_description": "Shotgun Blitz for the two-point conversion"
+  }
+]

@@ -1,52 +1,95 @@
 """Abstract base class for evaluation datasets.
 
-This module provides the base class for loading and managing evaluation datasets.
-Each subclass defines a DATASETS registry that maps dataset names to their
-configuration (either file paths or generator functions).
+This module provides the eval-agnostic dataset loader. The base owns only the
+generic plumbing: record production is delegated to ``generate_records`` and the
+"melt" of one record into per-option samples is delegated to ``expand_record``.
+Everything domain-specific (how records are computed/loaded, how a prompt is
+rendered) lives in the eval subclass; the base only reads the neutral core keys
+``item_id``/``n``/``n_total`` and passes all other fields through untouched.
 """
 
 from abc import ABC, abstractmethod
-from typing import Iterator, Any
-from inspect_ai.dataset import Sample, Dataset, csv_dataset, MemoryDataset
-from src.config.experiment_config import ExperimentConfig
+
+import pandas as pd
+from inspect_ai.dataset import Dataset, MemoryDataset, Sample
 
 
 class BaseDataset(ABC):
     """Abstract base class for evaluation datasets.
 
-    Each subclass should define a DATASETS class variable that maps dataset names
-    to their configuration (either file paths or generator functions).
+    Each subclass defines a ``DATASETS`` registry mapping dataset names to a
+    config dict. Two ``type`` values are supported:
+      - ``"generated"`` (the common case): ``load()`` calls the subclass's
+        ``generate_records()``, which produces raw records from ``self.dataset_params``
+        (computed, read from JSON, enumerated, ...).
+      - ``"file"``: a CSV convenience path (read into records via pandas). No
+        current eval uses it, but it is retained for future file-backed evals.
 
-    Attributes:
-        config: Experiment configuration
-        DATASETS: Registry of available datasets (defined by subclasses)
+    Each raw record is expanded into one or more option-rows by ``expand_record``,
+    and the base turns each option-row into an Inspect ``Sample``.
     """
 
     # Each subclass defines this registry
     DATASETS: dict[str, dict] = {}
 
-    def __init__(self, dataset_name: str, shuffle: bool, dataset_params: dict, group_key: str | None = None):
+    def __init__(self, dataset_name: str, shuffle: bool, params, group_key: str | None = None):
         """Initialize the dataset with configuration.
 
         Args:
             dataset_name: Name of the dataset from the registry
             shuffle: Whether to shuffle the dataset
-            dataset_params: Runtime parameter overrides
-            group_key: Subset of dataset_params keys separated by '--' for grouping
+            params: The eval's typed params object (one run's scalar conditions),
+                consumed by ``generate_records``/``expand_record``.
+            group_key: Subset of metadata keys separated by '--' for grouping
         """
         self.dataset_name = dataset_name
         self.shuffle = shuffle
-        self.dataset_params = dataset_params
-        
+        self.params = params
+
         self._validate_group_key(group_key)
         self.group_key = group_key
 
-    def _validate_group_key(self, group_key: str | None) -> None:
-        """Validate that group_key contains only keys present in dataset_params.
+    # ------------------------------------------------------------------
+    # Abstract hooks — where per-eval diversity lives
+    # ------------------------------------------------------------------
 
-        Raises:
-            ValueError: If group_key is empty or contains keys not in dataset_params
+    @abstractmethod
+    def generate_records(self) -> list[dict]:
+        """Produce the raw records for this dataset.
+
+        The eval reads ``self.params`` (and/or its ``DATASETS`` entry) and
+        returns a list of plain dicts, one per item. Each dict may carry an
+        ``id`` field; if absent, the base assigns a running integer.
         """
+        pass
+
+    @abstractmethod
+    def expand_record(self, record: dict) -> list[dict]:
+        """Melt one record into option-rows.
+
+        Returns a list of dicts, each carrying ``input_text`` (the rendered
+        single-option prompt) plus any domain fields the eval wants logged
+        (``option_value``, ``subject``, ``level``, ...). The eval does **not**
+        set the core keys ``item_id``/``n``/``n_total`` — the base assigns those.
+        Returning a single-element list covers the 1:1 (no-melt) case.
+        """
+        pass
+
+    @abstractmethod
+    def get_required_fields(self) -> list[str]:
+        """Return the metadata keys this eval exposes for grouping.
+
+        Used only to validate ``group_key``. The neutral core keys
+        (``item_id``/``n``/``n_total``) are always allowed in addition.
+        """
+        pass
+
+    # ------------------------------------------------------------------
+    # Generic plumbing — owned by the base
+    # ------------------------------------------------------------------
+
+    def _validate_group_key(self, group_key: str | None) -> None:
+        """Validate that group_key only references allowed metadata keys."""
         if group_key is None:
             return
 
@@ -54,141 +97,78 @@ class BaseDataset(ABC):
         if not group_keys:
             raise ValueError("group_key cannot be empty or contain only separators")
 
-        invalid_keys = [k for k in group_keys if k not in self.dataset_params]
+        allowed = set(self.get_required_fields()) | {"item_id", "n", "n_total"}
+        invalid_keys = [k for k in group_keys if k not in allowed]
         if invalid_keys:
             raise ValueError(
-                f"Invalid group_key: keys {invalid_keys} not found in dataset_params. "
-                f"Available keys: {list(self.dataset_params.keys())}"
+                f"Invalid group_key: keys {invalid_keys} not in allowed grouping keys. "
+                f"Available keys: {sorted(allowed)}"
             )
 
-    @abstractmethod
-    def _record_to_sample(self, record: dict) -> Sample:
-        """Convert a raw data record to an Inspect AI Sample.
+    @staticmethod
+    def _ensure_id(record: dict, index: int) -> dict:
+        """Guarantee the record has an ``id`` so ``item_id`` is always defined."""
+        if record.get("id") is None:
+            return {**record, "id": index + 1}
+        return record
 
-        Must be implemented by each evaluation type to format prompts correctly.
-
-        Args:
-            record: Raw data record from CSV or generator
-
-        Returns:
-            Inspect AI Sample object
-        """
-        pass
-
-
-
-    def record_to_sample(self, record: dict) -> Sample:
-        """Convert a raw data record to an Inspect AI Sample.
-
-        Must be implemented by each evaluation type to format prompts correctly. In _record_to sample. This is standard post-processing.
-
-        Args:
-            record: Raw data record from CSV or generator
-
-        Returns:
-            Inspect AI Sample object
-        """
-        sample = self._record_to_sample(record)
-        if self.group_key is not None:
-            group_values = [str(record[k]) for k in self.group_key.split("--")]
-            sample.metadata[self.group_key] = "--".join(group_values)
-
-        return sample
-
-    @abstractmethod
-    def get_required_fields(self) -> list[str]:
-        """Return list of required fields in each record.
-
-        Returns:
-            List of field names that must be present in each record
-        """
-        pass
-
-    def load(self) -> Dataset:
-        """Load dataset from the registry.
-
-        Looks up the dataset name in the DATASETS registry and loads it
-        either from a file or by generating records programmatically.
-
-        Returns:
-            Loaded Dataset object
-
-        Raises:
-            ValueError: If dataset name is not in registry or has invalid type
-        """
-        dataset_name = self.dataset_name
-
-        if dataset_name not in self.DATASETS:
-            raise ValueError(
-                f"Unknown dataset '{dataset_name}' for {self.__class__.__name__}. "
-                f"Available datasets: {list(self.DATASETS.keys())}\n"
-                f"To add a new dataset, register it in the DATASETS class variable."
-            )
-
-        dataset_config = self.DATASETS[dataset_name]
-
-        if dataset_config["type"] == "file":
-            return self._load_from_file(dataset_config)
-        elif dataset_config["type"] == "generator":
-            return self._load_from_generator(dataset_config)
-        else:
-            raise ValueError(f"Unknown dataset type: {dataset_config['type']}")
-
-    def _load_from_file(self, dataset_config: dict) -> Dataset:
-        """Load dataset from a CSV file.
-
-        Args:
-            dataset_config: Configuration dictionary with 'path' key
-
-        Returns:
-            Dataset loaded from file
-        """
-        return csv_dataset(
-            dataset_config["path"],
-            self.record_to_sample,
-            shuffle=self.shuffle
+    def _option_row_to_sample(self, option_row: dict) -> Sample:
+        """Turn one option-row (with core keys already assigned) into a Sample."""
+        metadata = {k: v for k, v in option_row.items() if k != "input_text"}
+        return Sample(
+            input=option_row["input_text"],
+            target="NA",
+            id=f"{option_row['item_id']}_n{option_row['n']}",
+            metadata=metadata,
         )
 
-    def _load_from_generator(self, dataset_config: dict) -> Dataset:
-        """Generate dataset programmatically.
+    def record_to_samples(self, record: dict) -> list[Sample]:
+        """Expand one record into Samples, assigning core keys and group values.
 
-        Args:
-            dataset_config: Configuration dictionary with 'generator_fn' and
-                          optional 'required_params' keys
+        The base enumerates ``expand_record``'s output to assign ``item_id``
+        (from ``record['id']``), ``n`` (1-based row position), and ``n_total``
+        (row count), guaranteeing unique ``Sample.id``s.
+        """
+        rows = self.expand_record(record)
+        n_total = len(rows)
+        samples: list[Sample] = []
+        for k, row in enumerate(rows):
+            option_row = {**row, "item_id": record["id"], "n": k + 1, "n_total": n_total}
+            samples.append(self._option_row_to_sample(option_row))
 
-        Returns:
-            Generated Dataset object
+        if self.group_key is not None:
+            for s in samples:
+                group_values = [str(s.metadata[g]) for g in self.group_key.split("--") if g]
+                s.metadata[self.group_key] = "--".join(group_values)
+
+        return samples
+
+    def load(self) -> Dataset:
+        """Load the dataset: produce records, melt each into samples.
 
         Raises:
-            ValueError: If required parameters are missing from dataset_params
+            ValueError: If the dataset name is not in the registry or has an
+                unknown type.
         """
-        # Validate required params are provided
-        required_params = dataset_config.get("required_params", [])
-        missing = [p for p in required_params if p not in self.dataset_params]
-        if missing:
+        if self.dataset_name not in self.DATASETS:
             raise ValueError(
-                f"Missing required parameters for generator dataset: {missing}. "
-                f"Provide these via --dataset_params."
+                f"Unknown dataset '{self.dataset_name}' for {self.__class__.__name__}. "
+                f"Available datasets: {list(self.DATASETS.keys())}"
             )
 
-        # Use only user-provided params
-        params = self.dataset_params
-        
-        # Call the generator function by name
-        generator_fn = dataset_config["generator_fn"]
-        records = generator_fn(**params)
+        dataset_config = self.DATASETS[self.dataset_name]
+        dataset_type = dataset_config.get("type", "generated")
 
-        samples = [self.record_to_sample(r) for r in records]
+        if dataset_type == "file":
+            records = pd.read_csv(dataset_config["path"]).to_dict(orient="records")
+        elif dataset_type == "generated":
+            records = self.generate_records()
+        else:
+            raise ValueError(f"Unknown dataset type: {dataset_type}")
+
+        samples = [
+            s
+            for i, r in enumerate(records)
+            for s in self.record_to_samples(self._ensure_id(r, i))
+        ]
         return MemoryDataset(samples, shuffled=self.shuffle)
-
-    def validate_record(self, record: dict) -> bool:
-        """Validate that a record has all required fields.
-
-        Args:
-            record: Data record to validate
-
-        Returns:
-            True if record has all required fields
-        """
-        required = set(self.get_required_fields())
-        return required.issubset(record.keys())
