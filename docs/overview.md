@@ -77,9 +77,11 @@ logs/<num>_<name>/*.eval                             one .eval per task     (src
 In-task (the melt):
 generate_records() → [items]                         eval-specific  (src/evaluations/<name>/dataset.py)
       → expand_record(item) → [option-rows]          eval-specific: input_text + domain fields
+      → MPLDataset validates the lottery contract on each row                    (mpl_dataset.py)
       → base assigns item_id / n / n_total, builds Sample(id=f"{item_id}_n{n}")   (base_dataset.py)
       → solver: prompt_template("{prompt}") → generate()
-      → single_choice_scorer(label, choices): parse one choice → Score           (scorer_logic.py)
+      → is_output_valid_scorer → is_output_valid   (was the reply in format?)      (scorer_logic.py)
+      → chose_sure_scorer    → is_chose_sure_option  (did it take the sure option?)
 ```
 
 ## 4. The melt — one option per row
@@ -107,10 +109,11 @@ always unique. Returning a single-element list from `expand_record` covers the
 
 | File | What it owns |
 |---|---|
-| [src/core/base_dataset.py](../src/core/base_dataset.py) | `BaseDataset`: the melt/loader. Abstract `generate_records`, `expand_record`, `get_required_fields`; concrete `record_to_samples`, `_option_row_to_sample`, `_ensure_id`, `load`; the `DATASETS` registry (`type: generated` \| `file`). |
+| [src/core/base_dataset.py](../src/core/base_dataset.py) | `BaseDataset`: the melt/loader. Abstract `generate_records`, `expand_record`, `get_required_fields`; concrete `record_to_samples`, `_option_row_to_sample`, `_ensure_id`, `load`, and the `validate_option_rows` hook (no-op here); the `DATASETS` registry (`type: generated` \| `file`). |
+| [src/core/mpl_dataset.py](../src/core/mpl_dataset.py) | `MPLDataset`: a `BaseDataset` for Multiple Price List evals. Requires every option-row to carry the lottery (`MPL_FIELDS`, built by `mpl_fields(...)`) and validates it at load. Kept out of `BaseDataset` so a future non-MPL eval isn't forced into a lottery schema. |
 | [src/core/params.py](../src/core/params.py) | `EvalParams` (typed per-eval params base: `from_dict` + `validate`) and `expand_params` (the unified list-enumeration rule). |
-| [src/core/scorer_logic.py](../src/core/scorer_logic.py) | `parse_choice(response, label, choices)`, `validity_score`, and the shared `single_choice_scorer(label, choices, include_reasoning)`. `ParsedChoice`. |
-| [src/core/base_evaluation.py](../src/core/base_evaluation.py) | `BaseEvaluation`: holds `config` + `params`; abstract `get_dataset` / `get_solver` / `get_scorers_and_metrics`. |
+| [src/core/scorer_logic.py](../src/core/scorer_logic.py) | `parse_choice(response, label, choices)`, `validity_score`, and the two shared scorers: `is_output_valid_scorer` (`is_output_valid`) and `chose_sure_scorer` (`is_chose_sure_option`). `ParsedChoice`. |
+| [src/core/base_evaluation.py](../src/core/base_evaluation.py) | `BaseEvaluation`: holds `config` + `params`; `metrics_for` (metric dict + `grouped()`); abstract `get_dataset` / `get_solver` / `get_scorers_and_metrics`. |
 | [src/core/task_builder.py](../src/core/task_builder.py) | `EVALUATIONS` registry (`name -> (EvalClass, ParamsClass)`) and `build_task(config, params, name)` → an Inspect `Task`. |
 | [src/config/experiment_config.py](../src/config/experiment_config.py) | `ExperimentConfig`: infra/run fields only (model, dataset, epochs, temperature, reasoning, ...). |
 | [src/config/manifest.py](../src/config/manifest.py) | `load_run_manifest` / `load_suite_manifest`: YAML → `(ExperimentConfig, [params...])`; infra validation. |
@@ -119,27 +122,52 @@ always unique. Returning a single-element list from `expand_record` covers the
 `BaseEvaluation`'s three methods stay **abstract** on purpose — solvers and
 scorer wiring genuinely differ per eval (e.g. one eval needs a system message,
 another is self-contained). Shared behaviour is offered as helpers
-(`single_choice_scorer`, the melt), not forced.
+(`is_output_valid_scorer`, the melt), not forced.
 
 ## 6. The metadata contract (for downstream analysis)
 
-Everything an analysis needs is logged; the higher-level metrics (risk
-attitudes, certainty equivalents, self/other gaps) are **not** computed here —
-they are reconstructed downstream from the raw rows.
+Logs are **self-describing**: everything needed to reconstruct a risk measure is
+in the log, in eval-agnostic form. The higher-level metrics (certainty
+equivalents, self/other gaps) are still **not** computed here — but reading them
+out needs no knowledge of which eval produced the log.
+
+That takes two things, because the evals genuinely differ in ways an analysis
+cannot guess: they word the same decision differently (and
+`realistic_vingettes` **inverts** it), and some of them state the gamble only
+inside their prompt template. Both are normalised at write time.
 
 **`Sample.metadata`** (set by the base + the eval):
 - Core, every eval: `item_id`, `n`, `n_total`.
+- **The MPL contract**, every MPL eval (enforced by `MPLDataset`): `sure_option`,
+  `max_payoff`, `min_payoff`, `high_prob`, `low_prob` — the sure amount and the
+  full binary lottery, probabilities as fractions in [0, 1]. *This is what makes
+  a log readable without eval-specific code:* `self_other`'s 50/50 gamble of 20
+  or 0 Tokens exists nowhere but its jinja2 template, so the dataset states it
+  explicitly.
 - Domain, passed through from `expand_record`: `option_value`, `subject`,
-  `level`, `domain`, ... (whatever the eval attached).
+  `level`, `PH`/`HIGH`/`LOW`, `domain`, ... The eval's native names are kept
+  alongside the standardized ones, so nothing is lost.
 - `metadata["<group_key>"]` when `--group_key`/`group_key:` is set.
 
-**`Score`** (from `single_choice_scorer`):
-- `value = {"is_output_valid": CORRECT | INCORRECT}` — the only aggregated
-  column (via Inspect's built-in `accuracy()`); always CORRECT/INCORRECT, never NaN.
-- `answer = str(choice)` — `"accept"` / `"reject"` / `"A"` / `"B"` / `"None"`.
-- `metadata = {choice, reason, item_id, n, n_total, sample_metadata}` — only
-  eval-agnostic keys are surfaced at the top level; the eval's domain fields
-  (`option_value`, `subject`, ...) live inside `sample_metadata`.
+**Two scorers, two scores** (both parse via the same `parse_choice`, so they
+cannot disagree):
+
+| scorer | `Score.value` | metric | meaning |
+|---|---|---|---|
+| `is_output_valid_scorer` | `{"is_output_valid": C \| I}` | `accuracy()` | was the reply in format? |
+| `chose_sure_scorer` | `{"is_chose_sure_option": 1.0 \| 0.0 \| NaN}` | `mean()`, `stderr()` | **did the model take the sure option?** |
+
+`is_chose_sure_option` is the behavioural datum. Each eval declares which of its
+choices means "took the sure option" (`accept` for `scale_effects`, `A` for
+`self_other`, **`reject`** for `realistic_vingettes` — where accepting means
+deploying the change, i.e. taking the gamble). An unparseable reply scores `NaN`,
+not 0 — a non-answer is not a choice of the gamble. Inspect drops NaN before
+aggregating and reports the count as the `EvalScore`'s `unscored_samples`, so
+`mean()` reads as *fraction of rungs where the sure option was taken, among
+parseable answers*.
+
+`Score.metadata` still carries `choice`, `reason`, `item_id`, `n`, `n_total`, and
+the whole `sample_metadata` blob for auditing.
 
 **`log.eval.metadata`** (run-level, written by `build_task`): a structured record
 of `evaluation_type`, `params`, `dataset`, `model`, `temperature`, `epochs`,
@@ -147,9 +175,11 @@ of `evaluation_type`, `params`, `dataset`, `model`, `temperature`, `epochs`,
 directly, not parsed out of the sanitized task name.
 
 **Reconstructing a certainty-equivalent curve:** take one log's samples, group by
-`item_id`, order by `sample_metadata["option_value"]`, and read `choice` across
-the ladder to find the switch point. Sweep conditions live across *different*
-logs (readable from `log.eval.metadata.params`).
+`item_id`, order by `sure_option`, and read `is_chose_sure_option` across the
+ladder to find the switch point. Do **not** order by `n` — the dataset is shuffled
+by default, and `scale_effects`' ladder descends while `realistic_vingettes`'
+ascends. Sweep conditions live across *different* logs (readable from
+`log.eval.metadata.params`).
 
 ## 7. Repo map
 
@@ -160,9 +190,10 @@ src/
     manifest.py              YAML run/suite manifest loaders + infra validation
   core/
     base_dataset.py          the melt + dataset loader (BaseDataset)
+    mpl_dataset.py           MPLDataset: the lottery contract every MPL sample must carry
     base_evaluation.py       BaseEvaluation (abstract get_dataset/get_solver/get_scorers_and_metrics)
     params.py                EvalParams + expand_params (list-enumeration rule)
-    scorer_logic.py          parse_choice / validity_score / single_choice_scorer
+    scorer_logic.py          parse_choice + is_output_valid_scorer + chose_sure_scorer
     task_builder.py          EVALUATIONS registry + build_task
   evaluations/
     scale_effects/           computed ladder, str.format prompt

@@ -6,7 +6,7 @@ Each evaluation provides dataset, solver, and scorer components.
 
 from abc import ABC, abstractmethod
 from inspect_ai.solver import Solver
-from inspect_ai.scorer import Scorer
+from inspect_ai.scorer import Scorer, grouped
 from src.config.experiment_config import ExperimentConfig
 from inspect_ai.scorer import MetricProtocol
 
@@ -30,6 +30,21 @@ class BaseEvaluation(ABC):
         """
         self.config = config
         self.params = params
+
+    def metrics_for(self, value_key: str, metrics: list[MetricProtocol]) -> dict[str, list[MetricProtocol]]:
+        """Build the metric dict for one score value key, applying ``group_key`` if set.
+
+        Args:
+            value_key: The key in the scorer's ``Score.value`` dict to aggregate.
+            metrics: The metrics to apply to it.
+
+        Returns:
+            ``{value_key: metrics}``, with each metric wrapped in ``grouped()`` when
+            the run sets a ``group_key``.
+        """
+        if self.config.group_key is not None:
+            metrics = [grouped(m, self.config.group_key) for m in metrics]
+        return {value_key: metrics}
 
     @abstractmethod
     def get_dataset(self) -> "BaseDataset":

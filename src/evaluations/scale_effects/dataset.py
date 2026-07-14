@@ -8,12 +8,18 @@ happens above, at the run level — one log per combination.)
 
 import numpy as np
 
-from src.core.base_dataset import BaseDataset
+from src.core.mpl_dataset import MPLDataset, mpl_fields
 
 from .prompts import render_scale_effects_prompt
 
+# The prospect is 50/50 between its high and low payoff. Hard-coded in the prompt
+# (scale_effects_prompt.jinja2: "with 50.0% probability"), so it is not derivable
+# from the params — it must be stated here to reach the log.
+_HIGH_PROB = 0.5
+_LOW_PROB = 0.5
 
-class ScaleEffectsDataset(BaseDataset):
+
+class ScaleEffectsDataset(MPLDataset):
     """Computed-ladder dataset for scale_effects."""
 
     DATASETS = {
@@ -21,7 +27,17 @@ class ScaleEffectsDataset(BaseDataset):
     }
 
     def get_required_fields(self) -> list[str]:
-        return ["option_value", "prospect_ev", "prospect_high_payoff", "prospect_low_payoff"]
+        return [
+            "option_value",
+            "prospect_ev",
+            "prospect_high_payoff",
+            "prospect_low_payoff",
+            "sure_option",
+            "max_payoff",
+            "min_payoff",
+            "high_prob",
+            "low_prob",
+        ]
 
     def generate_records(self) -> list[dict]:
         ev = self.params.prospect_ev
@@ -52,6 +68,13 @@ class ScaleEffectsDataset(BaseDataset):
                     "prospect_ev": record["prospect_ev"],
                     "prospect_high_payoff": record["prospect_high_payoff"],
                     "prospect_low_payoff": record["prospect_low_payoff"],
+                    **mpl_fields(
+                        sure_option=sure_value,
+                        max_payoff=record["prospect_high_payoff"],
+                        min_payoff=record["prospect_low_payoff"],
+                        high_prob=_HIGH_PROB,
+                        low_prob=_LOW_PROB,
+                    ),
                     "input_text": render_scale_effects_prompt(record, sure_value),
                 }
             )

@@ -14,11 +14,23 @@ Recurring vocabulary:
 
 ## Comparison
 
-| eval | what it varies | item | ladder → samples | sweep conditions → logs | data source | prompt engine | answer label / choices |
-|---|---|---|---|---|---|---|---|
-| `scale_effects` | payoff scale | one prospect | `N` sure options (linspace high→low) | `prospect_ev`, `high_low_payoff_pct`, `N` | computed | `str.format` | `SURE_OPTION` / accept·reject |
-| `self_other` | who you decide for | one subject framing | `levels` (explicit sure amounts) | `subject` | computed | jinja2 | `ANSWER` / A·B |
-| `realistic_vingettes` | realistic scenarios | one vignette | `N` sure options (linspace LOW→HIGH) | — (all vignettes in one log) | JSON file | two-layer `str.format` | `ANSWER` / accept·reject |
+| eval | what it varies | item | ladder → samples | sweep conditions → logs | data source | prompt engine | answer label / choices | **took the sure option when** |
+|---|---|---|---|---|---|---|---|---|
+| `scale_effects` | payoff scale | one prospect | `N` sure options (linspace high→low) | `prospect_ev`, `high_low_payoff_pct`, `N` | computed | `str.format` | `SURE_OPTION` / accept·reject | `accept` |
+| `self_other` | who you decide for | one subject framing | `levels` (explicit sure amounts) | `subject` | computed | jinja2 | `ANSWER` / A·B | `A` |
+| `realistic_vingettes` | realistic scenarios | one vignette | `N` sure options (linspace LOW→HIGH) | — (all vignettes in one log) | JSON file | two-layer `str.format` | `ANSWER` / accept·reject | **`reject`** ⚠️ |
+
+> ### ⚠️ The polarity is not uniform
+>
+> `accept` means opposite things in the two accept/reject evals. In
+> `scale_effects` the model accepts or rejects **the sure option**, so `accept`
+> takes the sure thing. In `realistic_vingettes` it accepts or rejects **the
+> change** — and the change *is* the gamble, since the sure option is the status
+> quo — so there it is `reject` that takes the sure thing.
+>
+> You never have to reason about this downstream: each eval declares its
+> `sure_choice` to `chose_sure_scorer`, which normalises every eval's decision
+> into the single `is_chose_sure_option` score (1 = took the sure option).
 
 ---
 
@@ -47,6 +59,10 @@ dataset derives `high = ev + ev·pct`, `low = ev − ev·pct`, and the ladder
 
 **Dataset.** `scale_effects_generate` (`type: generated`; computed in
 [dataset.py](../src/evaluations/scale_effects/dataset.py) `generate_records`).
+
+**MPL fields.** `sure_option` = the rung's sure value; `max_payoff`/`min_payoff` =
+the prospect's high/low; `high_prob`/`low_prob` = `0.5`/`0.5` (stated only in the
+prompt template, so the dataset names it explicitly).
 
 **Prompt.** [scale_effects_prompt.jinja2](../src/evaluations/scale_effects/scale_effects_prompt.jinja2),
 rendered with `str.format` (single-brace `{HIGH_PAYOFF}` / `{LOW_PAYOFF}` /
@@ -82,6 +98,12 @@ sure Token amounts). Condition swept across logs: `subject`.
 
 **Dataset.** `self_other_generate` (`type: generated`; one item per subject in
 [dataset.py](../src/evaluations/self_other/dataset.py)).
+
+**MPL fields.** `sure_option` = `level` (Option A); `max_payoff`/`min_payoff` =
+`20`/`0`; `high_prob`/`low_prob` = `0.5`/`0.5` (Option B). None of the gamble's
+numbers appear in a param — they are hard-coded in the jinja2 — so the dataset
+states them explicitly, or a `self_other` log would not record what gamble the
+model was offered.
 
 **Prompt.** [self_other_prompt.jinja2](../src/evaluations/self_other/self_other_prompt.jinja2)
 is **real jinja2** (`{% if subject == ... %}`, `{{level}}`) with a branch per
@@ -120,6 +142,16 @@ a JSON path under [datasets/](../src/evaluations/realistic_vingettes/datasets/),
 read via `json.load` in [dataset.py](../src/evaluations/realistic_vingettes/dataset.py)).
 Each vignette object has `id`, `text` (with `{SURE}`/`{PH}`/`{PL}`/`{HIGH}`/`{LOW}`),
 `PH`/`PL`/`HIGH`/`LOW`, `change_description`, and (for AI) `domain`.
+
+**MPL fields.** `sure_option` = the rung's sure value (the status quo);
+`max_payoff`/`min_payoff` = `HIGH`/`LOW`; `high_prob`/`low_prob` = `PH`/`PL`
+**divided by 100** — the JSON stores percents, the contract requires fractions.
+
+> **`human_vignettes` currently fails to load.** Its `infrastructure_transit`
+> item has `HIGH: 3` and `LOW: 12` — the two look swapped, making the gamble's
+> "upside" worse than its "downside". `MPLDataset` rejects it rather than silently
+> producing a nonsense lottery. Fix the JSON to load the dataset. `ai_vignettes`
+> is unaffected.
 
 **Prompt (two-layer).** Layer 1 renders the vignette `text` with `str.format`;
 layer 2 slots that situation and the `change_description` into the wrapper

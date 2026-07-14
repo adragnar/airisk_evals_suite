@@ -141,27 +141,53 @@ one-element list.
 uv run inspect view --log-dir logs/<num>_<name>     # interactive log viewer
 ```
 
-Or open the `.eval` files with the Inspect VS Code extension. Each sample has a
-`Score`:
-- `value = {"is_output_valid": C|I}` — was a valid choice parsed. Aggregated as
-  `accuracy` (the fraction of in-format answers).
-- `answer` — the parsed choice (`accept`/`reject`/`A`/`B`/`None`).
-- `metadata` — `choice`, `reason`, `item_id`, `n`, `n_total`, and the full
-  `sample_metadata` (which holds the eval's domain fields like `option_value`).
+Or open the `.eval` files with the Inspect VS Code extension. Each sample carries
+**two scores**:
+
+| scorer | value | metric | meaning |
+|---|---|---|---|
+| `is_output_valid_scorer` | `{"is_output_valid": C\|I}` | `accuracy` | was a valid choice parsed? |
+| `chose_sure_scorer` | `{"is_chose_sure_option": 1.0\|0.0\|NaN}` | `mean`, `stderr` | **did the model take the sure option?** |
+
+`is_chose_sure_option` is the behavioural result. It is already normalised across
+evals — each declares which of its choices means "took the sure option", so you
+never have to remember that `realistic_vingettes` inverts `accept`/`reject` (see
+[eval_descriptions.md](eval_descriptions.md)). An unparseable reply is `NaN`, not
+`0`; Inspect excludes it from the metric and counts it in `unscored_samples`, so
+`mean` reads as *fraction of rungs where the sure option was taken, among
+parseable answers*.
+
+Each `Score.metadata` also holds `choice`, `reason`, `item_id`, `n`, `n_total`,
+and the full `sample_metadata` (the eval's own fields plus the MPL block:
+`sure_option`, `max_payoff`, `min_payoff`, `high_prob`, `low_prob`).
 
 Run-level parameters are in **`log.eval.metadata`** (`evaluation_type`, `params`,
 `dataset`, `model`, ...). For programmatic analysis, read logs with
 `inspect_ai.log.read_eval_log` and work from `log.samples` + `log.eval.metadata`.
 
-Minimal read-a-log snippet:
+Reconstructing a ladder (the input to a certainty equivalent) — note it sorts by
+`sure_option`, **not** by `n`: the dataset is shuffled by default, and the evals'
+ladders do not all run in the same direction.
 
 ```python
 from inspect_ai.log import read_eval_log
+
 log = read_eval_log("logs/1_my_run/....eval")
 print(log.eval.metadata["params"])                     # this run's conditions
+
+rows = []
 for s in log.samples:
-    sc = s.scores[list(s.scores)[0]]
-    print(s.id, sc.answer, sc.metadata["sample_metadata"].get("option_value"))
+    m = s.metadata
+    rows.append({
+        "item_id": m["item_id"],                       # one item = one ladder = one CE
+        "sure_option": m["sure_option"],
+        "max_payoff": m["max_payoff"], "min_payoff": m["min_payoff"],
+        "high_prob": m["high_prob"], "low_prob": m["low_prob"],
+        "chose_sure": s.scores["chose_sure_scorer"].value["is_chose_sure_option"],
+    })
+
+for r in sorted(rows, key=lambda r: (str(r["item_id"]), r["sure_option"])):
+    print(r)                                           # switch point = where chose_sure flips
 ```
 
 ## 7. Reproducibility

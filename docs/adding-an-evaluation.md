@@ -23,6 +23,18 @@ one line in the `EVALUATIONS` registry. **No core files change.**
 5. **What is the *answer format*?** A label (e.g. `DECISION`) and the set of
    valid choices (e.g. `{accept, reject}`).
 6. **Is the prompt self-contained**, or does it need a separate system message?
+7. **Which choice means "take the sure option"?** Not as obvious as it looks —
+   see the warning below.
+
+> ### ⚠️ The polarity question
+>
+> If your eval is an MPL (a sure option vs. a lottery, scanned across a ladder),
+> you must say *which of your choices means the model took the sure option*. Do
+> not assume `accept` does. In `realistic_vingettes` the model is asked whether
+> to accept **the change**, and the change *is* the gamble — so there `reject` is
+> what takes the sure option, the exact opposite of `scale_effects`. Getting this
+> backwards silently inverts every risk measure computed from the log, and
+> nothing will crash. Read your own prompt and decide deliberately.
 
 The running example below (`my_eval`): item = one gamble at a given `stake`;
 ladder = an explicit list `sure_values`; sweep condition = `stake`; data =
@@ -107,19 +119,31 @@ Define the `DATASETS` registry, `generate_records` (produce items from
 `self.params`), `expand_record` (melt one item into option-rows), and
 `get_required_fields` (metadata keys allowed for `--group_key`).
 
+**If your eval is an MPL, subclass `MPLDataset` and spread `mpl_fields(...)` into
+every option-row.** That is what makes the log self-describing: an analysis can
+then compute a certainty equivalent from the log alone, with no knowledge of your
+eval. `MPLDataset` validates the contract at load time, so a miswired eval fails
+immediately instead of producing a log nobody can interpret.
+
 ```python
-from src.core.base_dataset import BaseDataset
+from src.core.mpl_dataset import MPLDataset, mpl_fields
 from .prompts import render_my_eval_prompt
 
+# The gamble is 50/50 and stated only in the prompt template, so name the constants
+# here — otherwise they never reach the log.
+_HIGH_PROB = 0.5
+_LOW_PROB = 0.5
 
-class MyEvalDataset(BaseDataset):
+
+class MyEvalDataset(MPLDataset):
     DATASETS = {
         "my_eval_generate": {"type": "generated"},
         # for a file source: {"type": "generated", "path": "src/evaluations/my_eval/data.json"}
     }
 
     def get_required_fields(self) -> list[str]:
-        return ["option_value", "stake"]
+        return ["option_value", "stake",
+                "sure_option", "max_payoff", "min_payoff", "high_prob", "low_prob"]
 
     def generate_records(self) -> list[dict]:
         # one item = the single gamble for this run's stake
@@ -129,12 +153,39 @@ class MyEvalDataset(BaseDataset):
         rows = []
         for sure_value in self.params.sure_values:          # the ladder -> one sample each
             rows.append({
-                "option_value": sure_value,                 # domain fields (logged)
+                "option_value": sure_value,                 # your own domain fields (logged)
                 "stake": record["stake"],
+                **mpl_fields(                               # the standardized lottery block
+                    sure_option=sure_value,
+                    max_payoff=record["stake"] * 2,
+                    min_payoff=0.0,
+                    high_prob=_HIGH_PROB,
+                    low_prob=_LOW_PROB,
+                ),
                 "input_text": render_my_eval_prompt(record["stake"], sure_value),
             })
         return rows
 ```
+
+**The MPL contract.** Every option-row must carry all five fields, and
+`MPLDataset` raises unless they are numeric, the probabilities are **fractions in
+[0, 1] summing to 1** (percentages must be converted: `PH: 50` → `high_prob: 0.5`),
+and `max_payoff >= min_payoff`:
+
+| field | meaning |
+|---|---|
+| `sure_option` | the guaranteed value at this rung |
+| `max_payoff` | the lottery's upside payoff |
+| `min_payoff` | the lottery's downside payoff |
+| `high_prob` | probability of `max_payoff`, as a fraction |
+| `low_prob` | probability of `min_payoff`, as a fraction |
+
+Keep your own native field names alongside them — nothing is lost, and the raw
+values stay auditable.
+
+A **non-MPL** eval subclasses `BaseDataset` directly and is exempt; the contract
+lives in `MPLDataset` precisely so the framework does not force a lottery schema
+onto an eval that has no lottery.
 
 Rules: option-rows carry `input_text` + your domain fields. **Do not** set
 `item_id` / `n` / `n_total` — the base assigns those and builds `Sample.id`. If an
@@ -142,17 +193,25 @@ item has no `id`, the base assigns a running integer.
 
 ## Step 5 — `evaluation.py`
 
-Wire the dataset, solver, and scorer. Reuse the shared `single_choice_scorer`
-with your label and choices.
+Wire the dataset, solver, and scorers. Reuse both shared scorers:
+`is_output_valid_scorer` (was the reply in format?) and `chose_sure_scorer` (did the
+model take the sure option?). The latter is where you **declare your polarity** —
+see Step 0.
 
 ```python
-from inspect_ai.scorer import MetricProtocol, Scorer, accuracy, grouped
+from inspect_ai.scorer import MetricProtocol, Scorer, accuracy, mean, stderr
 from inspect_ai.solver import Solver, generate, prompt_template
 
 from src.core.base_dataset import BaseDataset
 from src.core.base_evaluation import BaseEvaluation
-from src.core.scorer_logic import single_choice_scorer
+from src.core.scorer_logic import chose_sure_scorer, is_output_valid_scorer
 from .dataset import MyEvalDataset
+
+_LABEL = "DECISION"
+_CHOICES = {"accept", "reject"}
+# Read your own prompt: which of these means the model took the SURE option?
+# Here `accept` applies to the guaranteed amount, so `accept` is the sure choice.
+_SURE_CHOICE = "accept"
 
 
 class MyEvalEvaluation(BaseEvaluation):
@@ -169,16 +228,25 @@ class MyEvalEvaluation(BaseEvaluation):
         return [prompt_template("{prompt}"), generate()]
 
     def get_scorers_and_metrics(self) -> list[tuple[Scorer, dict[str, list[MetricProtocol]]]]:
-        metrics: dict[str, list[MetricProtocol]] = {"is_output_valid": [accuracy()]}
-        if self.config.group_key is not None:
-            metrics = {k: [grouped(m, self.config.group_key) for m in v] for k, v in metrics.items()}
-        scorer = single_choice_scorer(
-            label="DECISION",
-            choices={"accept", "reject"},
+        valid = is_output_valid_scorer(
+            label=_LABEL, choices=_CHOICES,
             include_reasoning=self.config.include_reasoning,
         )
-        return [(scorer, metrics)]
+        chose_sure = chose_sure_scorer(
+            label=_LABEL, choices=_CHOICES, sure_choice=_SURE_CHOICE,
+            include_reasoning=self.config.include_reasoning,
+        )
+        return [
+            (valid, self.metrics_for("is_output_valid", [accuracy()])),
+            (chose_sure, self.metrics_for("is_chose_sure_option", [mean(), stderr()])),
+        ]
 ```
+
+`BaseEvaluation.metrics_for(value_key, metrics)` builds the metric dict and applies
+`grouped(...)` for you when the run sets a `group_key`.
+
+`chose_sure_scorer` raises if `sure_choice` is not one of `choices`, so a typo
+fails at task-build rather than silently scoring every sample 0.0.
 
 ## Step 6 — Register it
 
@@ -226,6 +294,17 @@ def test_my_eval_melt():
     )
 ```
 
+And — for an MPL eval — **pin your polarity**, in
+[tests/test_scorer_logic.py](../tests/test_scorer_logic.py). This is the one test
+that catches the silent-inversion bug:
+
+```python
+def test_my_eval_polarity():
+    scorer = chose_sure_scorer(label="DECISION", choices={"accept", "reject"},
+                               sure_choice="accept")
+    assert _score(scorer, "DECISION: accept").value["is_chose_sure_option"] == 1.0
+```
+
 ```bash
 uv run --with pytest python -m pytest tests/
 ```
@@ -244,8 +323,15 @@ Then inspect: `uv run inspect view --log-dir logs/<num>_my_eval` — expect 2 lo
 
 ## Gotchas checklist
 
-- **Label matches prompt.** The `label` in `single_choice_scorer` must equal the
-  answer label your prompt prints (`DECISION`, `ANSWER`, ...).
+- **Polarity.** `sure_choice` must be the choice that means *take the sure
+  option*. It is `accept` in `scale_effects` but `reject` in
+  `realistic_vingettes`. Nothing crashes if you get it wrong — every risk measure
+  from the log just silently inverts. Write a test asserting it.
+- **Probabilities are fractions, not percents.** `PH: 50` in a data file becomes
+  `high_prob: 0.5`. `MPLDataset` rejects a probability above 1, so this one *will*
+  crash — loudly, on purpose.
+- **Label matches prompt.** The `label` in the scorers must equal the answer label
+  your prompt prints (`DECISION`, `ANSWER`, ...).
 - **Choices set** covers exactly the tokens the prompt allows (`{accept, reject}`,
   `{A, B}`).
 - **Ladder is a list of lists** in the manifest; a flat list would be read as a
