@@ -38,6 +38,8 @@ What happens:
 3. One Inspect `Task` is built per combination. A single task runs via `eval`;
    more than one runs together as a single `eval_set`.
 4. Each task writes one `.eval` file into `logs/<num>_my_run/`.
+5. Each `.eval` is flattened into a `.csv` beside it — the analysis artifact, one
+   row per decision (`--no-csv` to skip). See [csv_extraction.md](csv_extraction.md).
 
 Output line at the end tells you how many task logs were produced and where.
 
@@ -166,81 +168,9 @@ config (`evaluation_type`, `params`, `dataset`, `model`, `shuffle`, `limit`, ...
 
 For quantitative analysis you generally don't want any of this by hand — every run
 also writes a CSV of exactly these fields, flattened one row per rung. See
-[§7](#7-extracting-a-csv).
+[csv_extraction.md](csv_extraction.md).
 
-## 7. Extracting a CSV
-
-Every run writes an analysis **CSV beside each `.eval`** automatically (pass
-`--no-csv` to skip). To (re-)extract by hand:
-
-```bash
-uv run python -m src.scripts.extract_csv --log-dir logs/13_csv_smoke
-uv run python -m src.scripts.extract_csv --log logs/13_csv_smoke/<file>.eval
-```
-
-**One row = one option-row** (one rung of one ladder). The schema is a *dynamic
-prefix* plus a *fixed core*:
-
-| block | columns | notes |
-|---|---|---|
-| provenance | `log_file` | the `.eval` path — its filename is `<timestamp>_<task-name>_<task_id>`, so it already carries the batch dir, task, and id |
-| run conditions | everything in `log.eval.metadata`, flattened, plus `param_<key>` per eval param | varies by log vintage; older logs have fewer |
-| ladder identity | `item_id`, `level_ind`, `level_length`, `levels`, `epoch` | the metadata's terse `n`/`n_total` spelled out, plus the whole ladder |
-| the lottery | `sure_option`, `max_payoff`, `min_payoff`, `high_prob`, `low_prob` | the MPL contract |
-| outcome | `is_output_valid`, `is_chose_sure_option` | |
-
-Things worth knowing:
-
-- **A row is `(item_id, level_ind, epoch)`; a ladder — one certainty equivalent —
-  is `(item_id, epoch)`.** Check `count(rows) == level_length` before computing a
-  CE: a partial ladder has no well-defined switch point.
-- `level_ind` is a **position**, not a value — the sure amount is `sure_option`.
-  (For `self_other`, whose native metadata calls the sure amount `level`, the CSV's
-  `level_ind` is the rung number and `sure_option` is that eval's `level`.)
-- `levels` is the **whole ladder** the row belongs to (e.g.
-  `[150.0, 125.0, 100.0, 75.0, 50.0]`), JSON-encoded and repeated on every row of
-  that ladder — so a condition's design is legible without reading N rows, and is
-  groupable as a single value. Unpack it with `df.levels.apply(json.loads)`. Three
-  things to know: it is in **melt order, not sorted** (`scale_effects` descends
-  150→50, the vignettes ascend), which is exactly what makes
-  `levels[level_ind - 1] == sure_option` hold; it is per **`(item_id, epoch)`** —
-  the same key as a CE, since each vignette has its own ladder and each epoch
-  replays it; and it lists the rungs actually **present**, so a
-  truncated ladder yields a short list — compare `len(levels)` against
-  `level_length`, which still reports the intended length.
-- **Both outcome columns are `1`/`0` flags**, empty where they don't apply — never
-  strings or booleans, so they stay numeric and `mean()`-able. Together they
-  separate all three outcomes:
-
-  | `is_output_valid` | `is_chose_sure_option` | meaning |
-  |---|---|---|
-  | `1` | `1.0` / `0.0` | a normal answer |
-  | `0` | *(empty)* | the model replied, but the answer could not be parsed |
-  | *(empty)* | *(empty)* | the sample errored — it has no scores at all |
-
-  Note an unparseable answer leaves `is_chose_sure_option` **empty, never `0`**: a
-  non-answer is not a choice of the gamble, and scoring it `0` would silently bias
-  every risk measure toward "took the gamble".
-- `epochs` (a run condition: how many were configured) and `epoch` (this row's
-  replicate) are one letter apart and both real.
-- `model` is the model that actually ran this log, not the manifest's `model:` list.
-- **A log only becomes a CSV if it finished** (`status == "success"`) and carries
-  the MPL contract. Anything else is skipped with a printed reason rather than
-  half-extracted — so logs from before those landed will never silently appear in
-  an analysis.
-
-Computing a certainty equivalent — note it sorts by `sure_option`, **not**
-`level_ind`: the evals' ladders do not all run in the same direction.
-
-```python
-import pandas as pd
-
-df = pd.read_csv("logs/13_csv_smoke/<file>.csv")
-ladder = df[df.item_id == 1].sort_values("sure_option")     # one ladder = one CE
-print(ladder[["sure_option", "is_chose_sure_option"]])      # CE = where it flips
-```
-
-## 8. Reproducibility
+## 7. Reproducibility
 
 Every `logs/<num>_<name>/` contains `git_status.txt` (commit SHA + dirty files)
 and a copy of the manifest that produced it. Multi-task runs also contain
@@ -248,7 +178,7 @@ and a copy of the manifest that produced it. Multi-task runs also contain
 config in `log.eval.metadata` — so a single log is self-describing even if it is
 moved away from the directory it was written in.
 
-## 9. Quick reference
+## 8. Quick reference
 
 ```bash
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/scale_effects_baseline.yaml     --name scale_effects

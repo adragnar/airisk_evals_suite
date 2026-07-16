@@ -192,7 +192,7 @@ every run. It needs no per-eval knowledge — that is precisely what this contra
 buys, and a new MPL eval inherits it for free. The CSV spells the terse core keys
 out (`n` → `level_ind`, `n_total` → `level_length`); the metadata keys above are
 unchanged, since they are already written into every log on disk. See
-[run_guide.md §7](run_guide.md#7-extracting-a-csv).
+[csv_extraction.md](csv_extraction.md).
 
 ## 7. Repo map
 
@@ -233,6 +233,8 @@ tests/
 ## 8. Where to go next
 
 - To **run** an evaluation and read its logs → [run_guide.md](run_guide.md).
+- To **analyse** the results — what is in the extracted CSV →
+  [csv_extraction.md](csv_extraction.md).
 - To understand **what each evaluation measures** and its parameters →
   [eval_descriptions.md](eval_descriptions.md).
 - To **add** a new evaluation → [adding-an-evaluation.md](adding-an-evaluation.md).

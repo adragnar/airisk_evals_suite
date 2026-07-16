@@ -125,6 +125,11 @@ then compute a certainty equivalent from the log alone, with no knowledge of you
 eval. `MPLDataset` validates the contract at load time, so a miswired eval fails
 immediately instead of producing a log nobody can interpret.
 
+This is also what you get *paid* for doing it: satisfy the contract and your eval
+inherits CSV extraction for free — every run flattens its logs into analysis rows
+with no work on your part, and no code in the extractor that knows your eval exists
+(see [csv_extraction.md](csv_extraction.md)).
+
 ```python
 from src.core.mpl_dataset import MPLDataset, mpl_fields
 from .prompts import render_my_eval_prompt

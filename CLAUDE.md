@@ -37,6 +37,7 @@ plugs into a fixed contract; core files rarely change.
 
 The source of truth is [docs/overview.md](docs/overview.md),
 [docs/run_guide.md](docs/run_guide.md),
+[docs/csv_extraction.md](docs/csv_extraction.md),
 [docs/eval_descriptions.md](docs/eval_descriptions.md), and
 [docs/adding-an-evaluation.md](docs/adding-an-evaluation.md).
 
