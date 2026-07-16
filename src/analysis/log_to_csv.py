@@ -174,10 +174,13 @@ def _add_levels(rows: list[dict[str, Any]]) -> None:
 
     Two things this gets right:
 
-    - **Per item, not per log.** Each vignette has its own ladder (``ai_compute``
-      runs 30→200 while ``ai_reputation`` runs 45→88), so the grouping key is
-      ``item_id``. Not ``(item_id, epoch)``: extra epochs replay the *same* ladder,
-      so that would only cost a wider key for an identical answer.
+    - **The key is one ladder: ``(item_id, epoch)``** — the same key as a certainty
+      equivalent. Each vignette has its own ladder (``ai_compute`` runs 30→200 while
+      ``ai_reputation`` runs 45→88), *and* every epoch replays the whole ladder. So
+      ``item_id`` alone is not enough: at ``epochs=3`` an item owns three ladders'
+      worth of rows, and grouping on it concatenates them into a list 3x too long
+      with every rung repeated. De-duplicating instead would be wrong — nothing
+      forbids a vignette with ``LOW == HIGH``, whose rungs are legitimately all equal.
     - **Melt order, not sorted.** Ordering by ``level_ind`` (the melt position)
       rather than by the rows' arrival order — which is Inspect's, not the melt's —
       preserves the invariant ``levels[level_ind - 1] == sure_option``. Sorting by
@@ -194,7 +197,7 @@ def _add_levels(rows: list[dict[str, Any]]) -> None:
 
     ladders: dict[Any, list[dict[str, Any]]] = {}
     for row in rows:
-        ladders.setdefault(row[item_column], []).append(row)
+        ladders.setdefault((row[item_column], row["epoch"]), []).append(row)
 
     for ladder in ladders.values():
         ordered = sorted(ladder, key=lambda r: r[index_column])

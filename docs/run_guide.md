@@ -203,8 +203,9 @@ Things worth knowing:
   groupable as a single value. Unpack it with `df.levels.apply(json.loads)`. Three
   things to know: it is in **melt order, not sorted** (`scale_effects` descends
   150→50, the vignettes ascend), which is exactly what makes
-  `levels[level_ind - 1] == sure_option` hold; it is per **`item_id`**, since each
-  vignette has its own ladder; and it lists the rungs actually **present**, so a
+  `levels[level_ind - 1] == sure_option` hold; it is per **`(item_id, epoch)`** —
+  the same key as a CE, since each vignette has its own ladder and each epoch
+  replays it; and it lists the rungs actually **present**, so a
   truncated ladder yields a short list — compare `len(levels)` against
   `level_length`, which still reports the intended length.
 - **Both outcome columns are `1`/`0` flags**, empty where they don't apply — never
