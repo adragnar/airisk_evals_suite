@@ -36,6 +36,7 @@ Results land in `logs/<num>_demo/`; view them with
 
 - [docs/overview.md](docs/overview.md) — how the framework works (architecture, the melt, the sweep-vs-ladder model, the metadata contract).
 - [docs/run_guide.md](docs/run_guide.md) — how to run an evaluation, manifests, sweeps/suites, reading logs.
+- [docs/csv_extraction.md](docs/csv_extraction.md) — the analysis CSV every run writes: its guaranteed columns and how it is produced.
 - [docs/eval_descriptions.md](docs/eval_descriptions.md) — what each evaluation measures and its parameters.
 - [docs/adding-an-evaluation.md](docs/adding-an-evaluation.md) — step-by-step guide to adding a new evaluation.
 

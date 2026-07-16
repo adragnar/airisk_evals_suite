@@ -105,6 +105,15 @@ class BaseDataset(ABC):
                 f"Available keys: {sorted(allowed)}"
             )
 
+    def validate_option_rows(self, rows: list[dict], record: dict) -> None:
+        """Hook: enforce a schema on ``expand_record``'s output. No-op by default.
+
+        Subclasses that require every option-row to carry a fixed set of fields
+        override this (see ``MPLDataset``). The base stays agnostic so that an
+        eval which is not shaped like a lottery is not forced into one.
+        """
+        return None
+
     @staticmethod
     def _ensure_id(record: dict, index: int) -> dict:
         """Guarantee the record has an ``id`` so ``item_id`` is always defined."""
@@ -130,6 +139,7 @@ class BaseDataset(ABC):
         (row count), guaranteeing unique ``Sample.id``s.
         """
         rows = self.expand_record(record)
+        self.validate_option_rows(rows, record)
         n_total = len(rows)
         samples: list[Sample] = []
         for k, row in enumerate(rows):

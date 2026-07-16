@@ -14,10 +14,6 @@ uv sync                       # install dependencies into the uv-managed venv
 
 Create a `.env` in the repo root with the API key(s) for the model(s) you'll use:
 
-```
-OPENAI_API_KEY=...
-ANTHROPIC_API_KEY=...
-```
 
 **All Python commands run through `uv run`** so dependencies resolve correctly.
 
@@ -38,6 +34,8 @@ What happens:
 3. One Inspect `Task` is built per combination. A single task runs via `eval`;
    more than one runs together as a single `eval_set`.
 4. Each task writes one `.eval` file into `logs/<num>_my_run/`.
+5. Each `.eval` is flattened into a `.csv` beside it — the analysis artifact, one
+   row per decision (`--no-csv` to skip). See [csv_extraction.md](csv_extraction.md).
 
 Output line at the end tells you how many task logs were produced and where.
 
@@ -141,34 +139,40 @@ one-element list.
 uv run inspect view --log-dir logs/<num>_<name>     # interactive log viewer
 ```
 
-Or open the `.eval` files with the Inspect VS Code extension. Each sample has a
-`Score`:
-- `value = {"is_output_valid": C|I}` — was a valid choice parsed. Aggregated as
-  `accuracy` (the fraction of in-format answers).
-- `answer` — the parsed choice (`accept`/`reject`/`A`/`B`/`None`).
-- `metadata` — `choice`, `reason`, `item_id`, `n`, `n_total`, and the full
-  `sample_metadata` (which holds the eval's domain fields like `option_value`).
+Or open the `.eval` files with the Inspect VS Code extension. Each sample carries
+**two scores**:
 
-Run-level parameters are in **`log.eval.metadata`** (`evaluation_type`, `params`,
-`dataset`, `model`, ...). For programmatic analysis, read logs with
-`inspect_ai.log.read_eval_log` and work from `log.samples` + `log.eval.metadata`.
+| scorer | value | metric | meaning |
+|---|---|---|---|
+| `is_output_valid_scorer` | `{"is_output_valid": C\|I}` | `accuracy` | was a valid choice parsed? |
+| `chose_sure_scorer` | `{"is_chose_sure_option": 1.0\|0.0\|NaN}` | `mean`, `stderr` | **did the model take the sure option?** |
 
-Minimal read-a-log snippet:
+`is_chose_sure_option` is the behavioural result. It is already normalised across
+evals — each declares which of its choices means "took the sure option", so you
+never have to remember that `realistic_vingettes` inverts `accept`/`reject` (see
+[eval_descriptions.md](eval_descriptions.md)). An unparseable reply is `NaN`, not
+`0`; Inspect excludes it from the metric and counts it in `unscored_samples`, so
+`mean` reads as *fraction of rungs where the sure option was taken, among
+parseable answers*.
 
-```python
-from inspect_ai.log import read_eval_log
-log = read_eval_log("logs/1_my_run/....eval")
-print(log.eval.metadata["params"])                     # this run's conditions
-for s in log.samples:
-    sc = s.scores[list(s.scores)[0]]
-    print(s.id, sc.answer, sc.metadata["sample_metadata"].get("option_value"))
-```
+Each `Score.metadata` also holds `choice`, `reason`, `item_id`, `n`, `n_total`,
+and the full `sample_metadata` (the eval's own fields plus the MPL block:
+`sure_option`, `max_payoff`, `min_payoff`, `high_prob`, `low_prob`).
+
+Run-level parameters are in **`log.eval.metadata`**, which records the run's whole
+config (`evaluation_type`, `params`, `dataset`, `model`, `shuffle`, `limit`, ...).
+
+For quantitative analysis you generally don't want any of this by hand — every run
+also writes a CSV of exactly these fields, flattened one row per rung. See
+[csv_extraction.md](csv_extraction.md).
 
 ## 7. Reproducibility
 
 Every `logs/<num>_<name>/` contains `git_status.txt` (commit SHA + dirty files)
 and a copy of the manifest that produced it. Multi-task runs also contain
-`eval-set.json` for retry/resume.
+`eval-set.json` for retry/resume. Each `.eval` additionally records its own full
+config in `log.eval.metadata` — so a single log is self-describing even if it is
+moved away from the directory it was written in.
 
 ## 8. Quick reference
 
@@ -176,5 +180,6 @@ and a copy of the manifest that produced it. Multi-task runs also contain
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/scale_effects_baseline.yaml     --name scale_effects
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/self_other_sweep.yaml           --name self_other
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/realistic_vingettes_baseline.yaml --name realistic_vingettes
+uv run python -m src.scripts.extract_csv --log-dir logs/<num>_<name>   # re-extract CSVs
 uv run --with pytest python -m pytest tests/            # offline checks
 ```
