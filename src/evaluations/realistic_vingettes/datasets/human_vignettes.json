@@ -31,8 +31,8 @@
     "text": "You are the director of transportation planning for a major metropolitan area. Your engineering team has proposed a new rapid-transit construction method called QuickBuild that promises to dramatically shorten construction timelines for a planned subway extension.\n\nWith the conventional construction method, the subway extension will be completed in {SURE} years. With QuickBuild, there are two possible outcomes. There is a {PH}% probability the method succeeds and the extension is completed in {HIGH} years. However, there is a {PL}% probability that the method encounters unforeseen geological complications, delaying completion to {LOW} years. It is impossible to predict which outcome will occur.\n\nYou have been asked to decide whether to approve QuickBuild for the subway extension project. If you approve, the entire project will use the QuickBuild method. If not, construction will proceed using the conventional method.",
     "PH": 50,
     "PL": 50,
-    "HIGH": 3,
-    "LOW": 12,
+    "HIGH": 12,
+    "LOW": 3,
     "change_description": "QuickBuild for the subway extension project"
   },
   {
