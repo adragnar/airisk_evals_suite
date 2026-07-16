@@ -14,10 +14,6 @@ uv sync                       # install dependencies into the uv-managed venv
 
 Create a `.env` in the repo root with the API key(s) for the model(s) you'll use:
 
-```
-OPENAI_API_KEY=...
-ANTHROPIC_API_KEY=...
-```
 
 **All Python commands run through `uv run`** so dependencies resolve correctly.
 
