@@ -25,6 +25,15 @@ plugs into a fixed contract; core files rarely change.
   sure option". It is `accept` for `scale_effects` but **`reject`** for
   `realistic_vingettes` (there, accepting means deploying the change, i.e. taking
   the gamble). Getting this wrong silently inverts every risk measure.
+- **Logs are self-describing, so analysis is generic** — the contract + declared
+  polarity are what let `src/analysis/log_to_csv.py` flatten any MPL log to a CSV
+  with **zero** eval-specific code. Keep it that way: if the extractor ever needs to
+  know which eval it is reading, the fix belongs in the eval's dataset/scorer, not
+  in a branch there. A row is `(item_id, n, epoch)`; a ladder — one certainty
+  equivalent — is `(item_id, epoch)`, ordered by **`sure_option`, never `n`**.
+  The CSV spells the terse core keys out (`n` → `level_ind`, `n_total` →
+  `level_length`) but the *metadata* keys stay as they are — they are baked into
+  every log already on disk, so renaming them at the source would orphan those logs.
 
 The source of truth is [docs/overview.md](docs/overview.md),
 [docs/run_guide.md](docs/run_guide.md),
@@ -56,6 +65,9 @@ uv run --with pytest python -m pytest tests/
 
 # View logs
 uv run inspect view --log-dir logs/<num>_<name>
+
+# Re-extract the analysis CSVs (a run writes them automatically)
+uv run python -m src.scripts.extract_csv --log-dir logs/<num>_<name>
 ```
 
 ## Where things live
@@ -64,9 +76,12 @@ uv run inspect view --log-dir logs/<num>_<name>
   lottery contract), `params.py` (`EvalParams` + `expand_params`), `scorer_logic.py`
   (`is_output_valid_scorer` + `chose_sure_scorer`), `base_evaluation.py`,
   `task_builder.py` (`EVALUATIONS` registry + `build_task`).
+- `src/analysis/` — `log_to_csv.py` (`.eval` → tidy CSV, one row per option-row;
+  the input to a certainty equivalent). Eval-agnostic by construction.
 - `src/config/` — `experiment_config.py` (infra fields), `manifest.py` (YAML loaders).
 - `src/evaluations/<name>/` — `params.py`, `prompts.py`, `dataset.py`, `evaluation.py`, `__init__.py`.
-- `src/scripts/run_evaluation.py` — the entrypoint.
+- `src/scripts/run_evaluation.py` — the entrypoint (also writes the CSVs; `--no-csv`
+  to skip). `extract_csv.py` re-extracts them standalone.
 - `experiments/manifests/*.yaml` — example run manifests.
 - `tests/test_evaluation_datasets.py` — offline melt + sweep-count tests.
 - `tests/test_mpl_contract.py` — the lottery contract + each eval satisfying it.

@@ -23,6 +23,7 @@ from inspect_ai import eval, eval_set
 # Add repository root to path to import our modules
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+from src.analysis.log_to_csv import extract_dir
 from src.config.experiment_config import ExperimentConfig
 from src.config.manifest import load_run_manifest, load_suite_manifest
 from src.core.params import EvalParams
@@ -69,6 +70,24 @@ def _run(tasks: list, config: ExperimentConfig, log_dir: str) -> None:
         )
 
 
+def _extract_csvs(batch_dir: str) -> None:
+    """Write an analysis CSV beside each .eval log in the batch dir.
+
+    Never raises. The eval has already completed and its .eval files — the source of
+    truth, and the expensive part — are safely on disk; a bug in extraction must not
+    turn a successful (and paid-for) run into a failure. Re-run with
+    ``src.scripts.extract_csv`` to see the error properly.
+    """
+    try:
+        written, skipped = extract_dir(Path(batch_dir))
+        for path, reason in skipped:
+            print(f"  skipped CSV for {path.name}: {reason}")
+        print(f"Wrote {len(written)} CSV(s) to {batch_dir}")
+    except Exception as e:  # noqa: BLE001 - see docstring
+        print(f"\nWARNING: CSV extraction failed ({e}). The .eval logs are unaffected.")
+        print(f"Retry with: uv run python -m src.scripts.extract_csv --log-dir {batch_dir}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run AI risk evaluations from a YAML manifest")
     group = parser.add_mutually_exclusive_group(required=True)
@@ -78,6 +97,10 @@ def main() -> None:
     parser.add_argument(
         "--limit", type=int, default=None,
         help="Override the manifest sample limit (max samples per task/log). Handy for quick runs.",
+    )
+    parser.add_argument(
+        "--no-csv", action="store_true",
+        help="Skip writing the analysis CSVs (the .eval logs are written either way)",
     )
     args = parser.parse_args()
 
@@ -103,6 +126,9 @@ def main() -> None:
         _run(tasks, config, batch_dir)
 
     print(f"\nEvaluation complete: {total_tasks} task log(s) in {batch_dir}")
+
+    if not args.no_csv:
+        _extract_csvs(batch_dir)
 
 
 if __name__ == "__main__":

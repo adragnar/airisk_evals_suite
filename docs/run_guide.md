@@ -161,46 +161,98 @@ Each `Score.metadata` also holds `choice`, `reason`, `item_id`, `n`, `n_total`,
 and the full `sample_metadata` (the eval's own fields plus the MPL block:
 `sure_option`, `max_payoff`, `min_payoff`, `high_prob`, `low_prob`).
 
-Run-level parameters are in **`log.eval.metadata`** (`evaluation_type`, `params`,
-`dataset`, `model`, ...). For programmatic analysis, read logs with
-`inspect_ai.log.read_eval_log` and work from `log.samples` + `log.eval.metadata`.
+Run-level parameters are in **`log.eval.metadata`**, which records the run's whole
+config (`evaluation_type`, `params`, `dataset`, `model`, `shuffle`, `limit`, ...).
 
-Reconstructing a ladder (the input to a certainty equivalent) — note it sorts by
-`sure_option`, **not** by `n`: the dataset is shuffled by default, and the evals'
-ladders do not all run in the same direction.
+For quantitative analysis you generally don't want any of this by hand — every run
+also writes a CSV of exactly these fields, flattened one row per rung. See
+[§7](#7-extracting-a-csv).
 
-```python
-from inspect_ai.log import read_eval_log
+## 7. Extracting a CSV
 
-log = read_eval_log("logs/1_my_run/....eval")
-print(log.eval.metadata["params"])                     # this run's conditions
+Every run writes an analysis **CSV beside each `.eval`** automatically (pass
+`--no-csv` to skip). To (re-)extract by hand:
 
-rows = []
-for s in log.samples:
-    m = s.metadata
-    rows.append({
-        "item_id": m["item_id"],                       # one item = one ladder = one CE
-        "sure_option": m["sure_option"],
-        "max_payoff": m["max_payoff"], "min_payoff": m["min_payoff"],
-        "high_prob": m["high_prob"], "low_prob": m["low_prob"],
-        "chose_sure": s.scores["chose_sure_scorer"].value["is_chose_sure_option"],
-    })
-
-for r in sorted(rows, key=lambda r: (str(r["item_id"]), r["sure_option"])):
-    print(r)                                           # switch point = where chose_sure flips
+```bash
+uv run python -m src.scripts.extract_csv --log-dir logs/13_csv_smoke
+uv run python -m src.scripts.extract_csv --log logs/13_csv_smoke/<file>.eval
 ```
 
-## 7. Reproducibility
+**One row = one option-row** (one rung of one ladder). The schema is a *dynamic
+prefix* plus a *fixed core*:
+
+| block | columns | notes |
+|---|---|---|
+| provenance | `log_file` | the `.eval` path — its filename is `<timestamp>_<task-name>_<task_id>`, so it already carries the batch dir, task, and id |
+| run conditions | everything in `log.eval.metadata`, flattened, plus `param_<key>` per eval param | varies by log vintage; older logs have fewer |
+| ladder identity | `item_id`, `level_ind`, `level_length`, `levels`, `epoch` | the metadata's terse `n`/`n_total` spelled out, plus the whole ladder |
+| the lottery | `sure_option`, `max_payoff`, `min_payoff`, `high_prob`, `low_prob` | the MPL contract |
+| outcome | `is_output_valid`, `is_chose_sure_option` | |
+
+Things worth knowing:
+
+- **A row is `(item_id, level_ind, epoch)`; a ladder — one certainty equivalent —
+  is `(item_id, epoch)`.** Check `count(rows) == level_length` before computing a
+  CE: a partial ladder has no well-defined switch point.
+- `level_ind` is a **position**, not a value — the sure amount is `sure_option`.
+  (For `self_other`, whose native metadata calls the sure amount `level`, the CSV's
+  `level_ind` is the rung number and `sure_option` is that eval's `level`.)
+- `levels` is the **whole ladder** the row belongs to (e.g.
+  `[150.0, 125.0, 100.0, 75.0, 50.0]`), JSON-encoded and repeated on every row of
+  that ladder — so a condition's design is legible without reading N rows, and is
+  groupable as a single value. Unpack it with `df.levels.apply(json.loads)`. Three
+  things to know: it is in **melt order, not sorted** (`scale_effects` descends
+  150→50, the vignettes ascend), which is exactly what makes
+  `levels[level_ind - 1] == sure_option` hold; it is per **`item_id`**, since each
+  vignette has its own ladder; and it lists the rungs actually **present**, so a
+  truncated ladder yields a short list — compare `len(levels)` against
+  `level_length`, which still reports the intended length.
+- **Both outcome columns are `1`/`0` flags**, empty where they don't apply — never
+  strings or booleans, so they stay numeric and `mean()`-able. Together they
+  separate all three outcomes:
+
+  | `is_output_valid` | `is_chose_sure_option` | meaning |
+  |---|---|---|
+  | `1` | `1.0` / `0.0` | a normal answer |
+  | `0` | *(empty)* | the model replied, but the answer could not be parsed |
+  | *(empty)* | *(empty)* | the sample errored — it has no scores at all |
+
+  Note an unparseable answer leaves `is_chose_sure_option` **empty, never `0`**: a
+  non-answer is not a choice of the gamble, and scoring it `0` would silently bias
+  every risk measure toward "took the gamble".
+- `epochs` (a run condition: how many were configured) and `epoch` (this row's
+  replicate) are one letter apart and both real.
+- `model` is the model that actually ran this log, not the manifest's `model:` list.
+- **A log only becomes a CSV if it finished** (`status == "success"`) and carries
+  the MPL contract. Anything else is skipped with a printed reason rather than
+  half-extracted — so logs from before those landed will never silently appear in
+  an analysis.
+
+Computing a certainty equivalent — note it sorts by `sure_option`, **not**
+`level_ind`: the evals' ladders do not all run in the same direction.
+
+```python
+import pandas as pd
+
+df = pd.read_csv("logs/13_csv_smoke/<file>.csv")
+ladder = df[df.item_id == 1].sort_values("sure_option")     # one ladder = one CE
+print(ladder[["sure_option", "is_chose_sure_option"]])      # CE = where it flips
+```
+
+## 8. Reproducibility
 
 Every `logs/<num>_<name>/` contains `git_status.txt` (commit SHA + dirty files)
 and a copy of the manifest that produced it. Multi-task runs also contain
-`eval-set.json` for retry/resume.
+`eval-set.json` for retry/resume. Each `.eval` additionally records its own full
+config in `log.eval.metadata` — so a single log is self-describing even if it is
+moved away from the directory it was written in.
 
-## 8. Quick reference
+## 9. Quick reference
 
 ```bash
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/scale_effects_baseline.yaml     --name scale_effects
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/self_other_sweep.yaml           --name self_other
 uv run python -m src.scripts.run_evaluation --manifest experiments/manifests/realistic_vingettes_baseline.yaml --name realistic_vingettes
+uv run python -m src.scripts.extract_csv --log-dir logs/<num>_<name>   # re-extract CSVs
 uv run --with pytest python -m pytest tests/            # offline checks
 ```

@@ -73,6 +73,9 @@ build_task(config, params, name)  ───────────────�
 eval_set([...tasks...])  or  eval(task)              1 task → eval, >1 → eval_set
       ▼
 logs/<num>_<name>/*.eval                             one .eval per task     (src/scripts/run_evaluation.py)
+      │  extract_dir() — automatic, never fails the run   (src/analysis/log_to_csv.py)
+      ▼
+logs/<num>_<name>/*.csv                              one row per option-row; the CE input
 
 In-task (the melt):
 generate_records() → [items]                         eval-specific  (src/evaluations/<name>/dataset.py)
@@ -112,12 +115,14 @@ always unique. Returning a single-element list from `expand_record` covers the
 | [src/core/base_dataset.py](../src/core/base_dataset.py) | `BaseDataset`: the melt/loader. Abstract `generate_records`, `expand_record`, `get_required_fields`; concrete `record_to_samples`, `_option_row_to_sample`, `_ensure_id`, `load`, and the `validate_option_rows` hook (no-op here); the `DATASETS` registry (`type: generated` \| `file`). |
 | [src/core/mpl_dataset.py](../src/core/mpl_dataset.py) | `MPLDataset`: a `BaseDataset` for Multiple Price List evals. Requires every option-row to carry the lottery (`MPL_FIELDS`, built by `mpl_fields(...)`) and validates it at load. Kept out of `BaseDataset` so a future non-MPL eval isn't forced into a lottery schema. |
 | [src/core/params.py](../src/core/params.py) | `EvalParams` (typed per-eval params base: `from_dict` + `validate`) and `expand_params` (the unified list-enumeration rule). |
-| [src/core/scorer_logic.py](../src/core/scorer_logic.py) | `parse_choice(response, label, choices)`, `validity_score`, and the two shared scorers: `is_output_valid_scorer` (`is_output_valid`) and `chose_sure_scorer` (`is_chose_sure_option`). `ParsedChoice`. |
+| [src/core/scorer_logic.py](../src/core/scorer_logic.py) | `parse_choice(response, label, choices)`, `validity_score`, and the two shared scorers: `is_output_valid_scorer` (`is_output_valid`) and `chose_sure_scorer` (`is_chose_sure_option`). `ParsedChoice`. The `SCORE_*` constants name the score-value keys — the stable way to find a score in a log. |
 | [src/core/base_evaluation.py](../src/core/base_evaluation.py) | `BaseEvaluation`: holds `config` + `params`; `metrics_for` (metric dict + `grouped()`); abstract `get_dataset` / `get_solver` / `get_scorers_and_metrics`. |
-| [src/core/task_builder.py](../src/core/task_builder.py) | `EVALUATIONS` registry (`name -> (EvalClass, ParamsClass)`) and `build_task(config, params, name)` → an Inspect `Task`. |
+| [src/core/task_builder.py](../src/core/task_builder.py) | `EVALUATIONS` registry (`name -> (EvalClass, ParamsClass)`) and `build_task(config, params, name)` → an Inspect `Task`. Records the run's whole config into `log.eval.metadata`. |
+| [src/analysis/log_to_csv.py](../src/analysis/log_to_csv.py) | `.eval` → tidy CSV (one row per option-row): `log_to_rows`, `write_log_csv`, `extract_dir`, `CORE_COLUMNS`, `LogContractError`. Eval-agnostic — it works only because the logs are self-describing. |
 | [src/config/experiment_config.py](../src/config/experiment_config.py) | `ExperimentConfig`: infra/run fields only (model, dataset, epochs, temperature, reasoning, ...). |
 | [src/config/manifest.py](../src/config/manifest.py) | `load_run_manifest` / `load_suite_manifest`: YAML → `(ExperimentConfig, [params...])`; infra validation. |
-| [src/scripts/run_evaluation.py](../src/scripts/run_evaluation.py) | The entrypoint: expand params → build tasks → `eval`/`eval_set` → `logs/<num>_<name>/`. |
+| [src/scripts/run_evaluation.py](../src/scripts/run_evaluation.py) | The entrypoint: expand params → build tasks → `eval`/`eval_set` → `logs/<num>_<name>/` → CSVs (`--no-csv` to skip). |
+| [src/scripts/extract_csv.py](../src/scripts/extract_csv.py) | Standalone CSV extraction, for re-extracting or for older logs (`--log` / `--log-dir`). |
 
 `BaseEvaluation`'s three methods stay **abstract** on purpose — solvers and
 scorer wiring genuinely differ per eval (e.g. one eval needs a system message,
@@ -169,17 +174,25 @@ parseable answers*.
 `Score.metadata` still carries `choice`, `reason`, `item_id`, `n`, `n_total`, and
 the whole `sample_metadata` blob for auditing.
 
-**`log.eval.metadata`** (run-level, written by `build_task`): a structured record
-of `evaluation_type`, `params`, `dataset`, `model`, `temperature`, `epochs`,
-`include_reasoning`, `reasoning_effort` — so the run's parameters are pullable
-directly, not parsed out of the sanitized task name.
+**`log.eval.metadata`** (run-level, written by `build_task`): the run's **whole**
+config plus its `params` — so the conditions are pullable directly, not parsed out
+of the sanitized task name. It is the full config rather than a curated subset
+because `shuffle` and `limit` change what data a run produces, so a log omitting
+them could not be interpreted on its own.
 
-**Reconstructing a certainty-equivalent curve:** take one log's samples, group by
-`item_id`, order by `sure_option`, and read `is_chose_sure_option` across the
-ladder to find the switch point. Do **not** order by `n` — the dataset is shuffled
-by default, and `scale_effects`' ladder descends while `realistic_vingettes`'
-ascends. Sweep conditions live across *different* logs (readable from
-`log.eval.metadata.params`).
+**Reconstructing a certainty equivalent:** group by `item_id` (one item = one
+ladder = one CE), order by `sure_option`, and read `is_chose_sure_option` across
+the rungs to find the switch point. Do **not** order by `n` — that is a position,
+and `scale_effects`' ladder descends while `realistic_vingettes`' ascends. Sweep
+conditions live across *different* logs.
+
+In practice you don't do this by hand: [src/analysis/log_to_csv.py](../src/analysis/log_to_csv.py)
+flattens all of the above into one CSV row per option-row, automatically after
+every run. It needs no per-eval knowledge — that is precisely what this contract
+buys, and a new MPL eval inherits it for free. The CSV spells the terse core keys
+out (`n` → `level_ind`, `n_total` → `level_length`); the metadata keys above are
+unchanged, since they are already written into every log on disk. See
+[run_guide.md §7](run_guide.md#7-extracting-a-csv).
 
 ## 7. Repo map
 
@@ -201,8 +214,11 @@ src/
     realistic_vingettes/     JSON-file items, two-layer wrapper prompt
       datasets/*.json        the vignette data
     <each>/ = dataset.py, prompts.py, evaluation.py, params.py, __init__.py
+  analysis/
+    log_to_csv.py            .eval -> tidy CSV (one row per option-row); the CE input
   scripts/
     run_evaluation.py        CLI entrypoint (--manifest/--suite/--name)
+    extract_csv.py           CLI: re-extract CSVs (--log/--log-dir)
   utils/
     utils.py                 small helpers (e.g. extract reasoning output)
 experiments/
@@ -210,6 +226,8 @@ experiments/
   setup_experiment.sh        creates logs/<num>_<name>/ + git snapshot
 tests/
   test_evaluation_datasets.py  offline melt + sweep-count tests
+  test_mpl_contract.py         the lottery contract + each eval satisfying it
+  test_scorer_logic.py         the two scorers, incl. the polarity per eval
 ```
 
 ## 8. Where to go next

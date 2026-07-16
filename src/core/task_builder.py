@@ -69,16 +69,14 @@ def build_task(config: ExperimentConfig, params: EvalParams, name: str | None = 
     task_name = _sanitize(name) if name else config.evaluation_type
     # Structured, machine-readable record of this run's params + infra, stored in
     # log.eval.metadata (so params are auto-pullable at the run level rather than
-    # having to be parsed out of the sanitized task name).
+    # having to be parsed out of the sanitized task name). The *whole* config is
+    # recorded, not a curated subset: `shuffle` and `limit` change what data the run
+    # produces, so a log that omits them cannot be interpreted on its own. `limit`
+    # here is the effective one — run_evaluation applies any --limit override before
+    # calling us.
     task_metadata = {
-        "evaluation_type": config.evaluation_type,
+        **config.to_dict(),
         "params": asdict(params) if is_dataclass(params) else params,
-        "dataset": config.dataset,
-        "model": config.model,
-        "temperature": config.temperature,
-        "epochs": config.epochs,
-        "include_reasoning": config.include_reasoning,
-        "reasoning_effort": config.reasoning_effort,
     }
     return Task(
         dataset=dataset.load(),

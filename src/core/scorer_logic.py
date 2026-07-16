@@ -29,6 +29,14 @@ from inspect_ai.solver import TaskState
 # means "excluded from the mean", not "poisons the mean".
 DEFAULT_NAN = np.nan
 
+# The keys inside each scorer's ``Score.value`` dict. These — not the scorer function
+# names — are the stable identity of a score: ``sample.scores`` is keyed by the scorer's
+# name, which has already been renamed once (single_choice_scorer ->
+# is_output_valid_scorer), orphaning older logs from any reader that keyed on it. Log
+# readers should look a score up by finding the value dict that contains one of these.
+SCORE_IS_OUTPUT_VALID = "is_output_valid"
+SCORE_IS_CHOSE_SURE = "is_chose_sure_option"
+
 
 @dataclass
 class ParsedChoice:
@@ -90,7 +98,7 @@ def validity_score(choice: str | None, choices: Collection[str]) -> dict:
 
     Always CORRECT/INCORRECT — never NaN.
     """
-    return {"is_output_valid": CORRECT if choice in choices else INCORRECT}
+    return {SCORE_IS_OUTPUT_VALID: CORRECT if choice in choices else INCORRECT}
 
 
 def _parse_state(
@@ -190,7 +198,7 @@ def chose_sure_scorer(
         else:
             value = 1.0 if parsed.choice == sure_choice else 0.0
         return Score(
-            value={"is_chose_sure_option": value},
+            value={SCORE_IS_CHOSE_SURE: value},
             answer=str(parsed.choice),
             metadata={"choice": parsed.choice, "sure_choice": sure_choice},
         )
